@@ -2,7 +2,7 @@ preview = true
 
 line-length = 79
 
-target-version = "py312"
+target-version = "py310"
 
 [format]
 quote-style = "single"
