@@ -8,7 +8,7 @@ def scpi_short_length(keyword: str) -> int:
     :return: Number of characters that belong to the short form.
     :rtype: int
     """
-    if len(keyword) < 4:
+    if len(keyword) <= 4:
         return len(keyword)
     return 3 if keyword[3] in 'aeiouAEIOU' else 4
 

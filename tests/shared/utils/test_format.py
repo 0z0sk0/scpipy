@@ -20,6 +20,9 @@ from scpipy.shared.utils import (
         ('READy', 'READ', 'READy'),
         ('IMMediate', 'IMM', 'IMMediate'),
         ('FREQuency', 'FREQ', 'FREQuency'),
+        ('THRU', 'THRU', 'THRU'),
+        ('AUTO', 'AUTO', 'AUTO'),
+        ('AREA', 'AREA', 'AREA'),
     ],
 )
 def test_keyword_formatting(word, short, full):
