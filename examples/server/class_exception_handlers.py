@@ -1,5 +1,6 @@
 from scpipy.server import Context, Router, Server
 from scpipy.server.exception_handler import handles
+from scpipy.shared.ast import Command
 from scpipy.shared.errors import DefaultScpiErrors, ScpiError
 
 HOST = '127.0.0.1'
@@ -16,7 +17,12 @@ class UserExceptionHandlers:
         self.handled_count = 0
 
     @handles(InvalidLevelError, ValueError)
-    def invalid_level(self, exc, context, command) -> ScpiError:
+    def invalid_level(
+        self,
+        exc: Exception,
+        context: Context,
+        command: Command | None,
+    ) -> ScpiError:
         self.handled_count += 1
         return DefaultScpiErrors.DATA_OUT_OF_RANGE.value
 
