@@ -25,7 +25,7 @@ from scpipy.shared.utils import (
         ('AREA', 'AREA', 'AREA'),
     ],
 )
-def test_keyword_formatting(word, short, full):
+def test_keyword_formatting(word: str, short: str, full: str):
     for variant in (word, word.lower(), word.upper()):
         assert scpi_short_length(variant) == len(short)
         assert format_scpi_short_keyword(variant) == short

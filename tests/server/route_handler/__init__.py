@@ -8,11 +8,12 @@ from scpipy.server.exceptions import (
     UnexpectedKeywordArgsError,
 )
 from scpipy.server.route_handler import RouteHandler
+from scpipy.shared.ast import Command
 from scpipy.shared.parser import Parser
 
 
-def make_pattern(command: str):
-    return Parser().parse(command)
+def make_pattern(command: str) -> Command:
+    return Parser().parse(command)[0]
 
 
 def test_validate_call_with_variadic_values():
@@ -20,7 +21,7 @@ def test_validate_call_with_variadic_values():
         'SOURce<channel>:POWer<some>[:LEVel][:IMMediate][:AMPLitude] <values>',
     )
 
-    def handler(context, channel: int, some: int, *values):
+    def handler(context: object, channel: str, some: str, *values: str):
         return channel, some, values
 
     route_handler = RouteHandler(handler=handler, pattern=pattern)
@@ -41,7 +42,7 @@ def test_invoke_with_variadic_values():
         'SOURce<channel>:POWer<some>[:LEVel][:IMMediate][:AMPLitude] <values>',
     )
 
-    def handler(context, channel: int, some: int, *values):
+    def handler(context: object, channel: str, some: str, *values: str):
         return channel, some, values
 
     route_handler = RouteHandler(handler=handler, pattern=pattern)
@@ -64,7 +65,7 @@ def test_missing_context_raises():
         'SOURce<channel>:POWer<some>[:LEVel][:IMMediate][:AMPLitude] <values>',
     )
 
-    def handler(context, channel: int, some: int, *values):
+    def handler(context: object, channel: str, some: str, *values: str):
         return channel, some, values
 
     route_handler = RouteHandler(handler=handler, pattern=pattern)
@@ -83,7 +84,7 @@ def test_missing_context_raises():
 def test_missing_required_positional_argument_raises():
     pattern = make_pattern('SOURce<channel>:POWer<some>')
 
-    def handler(context, channel: int, some: int):
+    def handler(context: object, channel: str, some: str):
         return channel, some
 
     route_handler = RouteHandler(handler=handler, pattern=pattern)
@@ -102,7 +103,7 @@ def test_missing_required_positional_argument_raises():
 def test_missing_required_keyword_only_argument_raises():
     pattern = make_pattern('SOURce<channel>:POWer<some>')
 
-    def handler(context, channel: int, some: int, *, mode):
+    def handler(context: object, channel: str, some: str, *, mode: str):
         return channel, some, mode
 
     route_handler = RouteHandler(handler=handler, pattern=pattern)
@@ -121,7 +122,7 @@ def test_missing_required_keyword_only_argument_raises():
 def test_unexpected_keyword_argument_raises():
     pattern = make_pattern('SOURce<channel>:POWer<some>')
 
-    def handler(context, channel: int, some: int):
+    def handler(context: object, channel: str, some: str):
         return channel, some
 
     route_handler = RouteHandler(handler=handler, pattern=pattern)
@@ -140,7 +141,7 @@ def test_unexpected_keyword_argument_raises():
 def test_invalid_handler_without_context_raises():
     pattern = make_pattern('SOURce<channel>:POWer<some>')
 
-    def handler(channel: int, some: int):
+    def handler(channel: str, some: str):
         return channel, some
 
     with pytest.raises(
@@ -153,7 +154,7 @@ def test_invalid_handler_without_context_raises():
 def test_pattern_mismatch_raises_on_registration():
     pattern = make_pattern('SOURce<channel>:POWer<some>')
 
-    def handler(context, channel: int):
+    def handler(context: object, channel: str):
         return channel
 
     with pytest.raises(PatternMismatchError):

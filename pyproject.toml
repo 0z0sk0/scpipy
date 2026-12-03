@@ -42,6 +42,7 @@ test = [
     'pytest',
     'pytest-asyncio',
     'pytest-cov',
+    'typing_extensions',
 ]
 # Keep the ruff pin in sync with .pre-commit-config.yaml
 lint = [

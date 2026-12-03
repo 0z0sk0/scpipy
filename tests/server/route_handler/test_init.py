@@ -6,10 +6,11 @@ from scpipy.server.exceptions import (
     UnexpectedKeywordArgsError,
 )
 from scpipy.server.route_handler import RouteHandler
+from scpipy.shared.ast import Command
 
 
-def test_init_requires_context_as_first_argument(simple_pattern):
-    def handler(channel: int, some: int):
+def test_init_requires_context_as_first_argument(simple_pattern: Command):
+    def handler(channel: str, some: str):
         return channel, some
 
     with pytest.raises(
@@ -19,8 +20,8 @@ def test_init_requires_context_as_first_argument(simple_pattern):
         RouteHandler(handler=handler, pattern=simple_pattern)
 
 
-def test_init_rejects_invalid_context_kind(simple_pattern):
-    def handler(*, context, channel: int, some: int):
+def test_init_rejects_invalid_context_kind(simple_pattern: Command):
+    def handler(*, context: object, channel: str, some: str):
         return channel, some
 
     with pytest.raises(
@@ -30,8 +31,8 @@ def test_init_rejects_invalid_context_kind(simple_pattern):
         RouteHandler(handler=handler, pattern=simple_pattern)
 
 
-def test_init_raises_unexpected_keyword_args(simple_pattern):
-    def handler(context, channel: int):
+def test_init_raises_unexpected_keyword_args(simple_pattern: Command):
+    def handler(context: object, channel: str):
         return channel
 
     with pytest.raises(
@@ -41,8 +42,8 @@ def test_init_raises_unexpected_keyword_args(simple_pattern):
         RouteHandler(handler=handler, pattern=simple_pattern)
 
 
-def test_init_accepts_variadic_handler(variadic_pattern):
-    def handler(context, channel: int, some: int, *values):
+def test_init_accepts_variadic_handler(variadic_pattern: Command):
+    def handler(context: object, channel: str, some: str, *values: str):
         return channel, some, values
 
     route_handler = RouteHandler(handler=handler, pattern=variadic_pattern)
@@ -51,9 +52,9 @@ def test_init_accepts_variadic_handler(variadic_pattern):
 
 
 def test_init_raises_missing_keyword_args_for_required_keyword_only_arg(
-    simple_pattern,
+    simple_pattern: Command,
 ):
-    def handler(context, channel: int, some: int, *, mode):
+    def handler(context: object, channel: str, some: str, *, mode: str):
         return channel, some, mode
 
     with pytest.raises(

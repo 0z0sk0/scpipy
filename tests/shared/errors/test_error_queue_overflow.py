@@ -1,11 +1,11 @@
-from scpipy.shared.errors import ErrorQueue
+from scpipy.shared.errors import ErrorQueue, ScpiError
 
 
 def test_overflow_replace_last_item_queue_overflow(
-    small_queue,
-    sample_errors,
-    overflow_error,
-    no_error,
+    small_queue: ErrorQueue,
+    sample_errors: list[ScpiError],
+    overflow_error: str,
+    no_error: str,
 ):
     err1, err2, err3 = sample_errors
 
@@ -19,9 +19,9 @@ def test_overflow_replace_last_item_queue_overflow(
 
 
 def test_overflow_save_older_items(
-    sample_errors,
-    overflow_error,
-    no_error,
+    sample_errors: list[ScpiError],
+    overflow_error: str,
+    no_error: str,
 ):
     queue = ErrorQueue(max_size=3)
     err1, err2, err3 = sample_errors
@@ -38,9 +38,9 @@ def test_overflow_save_older_items(
 
 
 def test_multiple_overflows(
-    sample_errors,
-    overflow_error,
-    no_error,
+    sample_errors: list[ScpiError],
+    overflow_error: str,
+    no_error: str,
 ):
     queue = ErrorQueue(max_size=2)
     err1, err2, err3 = sample_errors

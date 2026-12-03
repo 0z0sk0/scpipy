@@ -40,7 +40,7 @@ def test_esb_and_mss_follow_masks_without_clearing_events():
     'mask,expected',
     [(0, 0), (64, 0), (255, 191), (96, 32)],
 )
-def test_sre_bit_six_is_ignored(mask, expected):
+def test_sre_bit_six_is_ignored(mask: int, expected: int):
     status = StatusSystem()
     status.service_request_enable = mask
     assert status.service_request_enable == expected
@@ -48,7 +48,10 @@ def test_sre_bit_six_is_ignored(mask, expected):
 
 @pytest.mark.parametrize('field', ['event_enable', 'service_request_enable'])
 @pytest.mark.parametrize('value', [-1, 256, '1', 1.5])
-def test_ieee_mask_setters_reject_invalid_values(field, value):
+def test_ieee_mask_setters_reject_invalid_values(
+    field: str,
+    value: int | float | str,
+):
     with pytest.raises(ValueError):
         setattr(StatusSystem(), field, value)
 
@@ -78,7 +81,7 @@ def test_ieee_mask_setters_reject_invalid_values(field, value):
         (-900, 0),
     ],
 )
-def test_error_event_classification(code, event):
+def test_error_event_classification(code: int, event: int):
     status = StatusSystem()
     status.clear()
     status.record_error(code)
