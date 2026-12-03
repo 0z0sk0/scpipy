@@ -25,7 +25,13 @@ select = [
     "PLC1901",
     "FURB110",
 ]
-ignore = ['N806', 'N807',]
+ignore = [
+    'N806',
+    'N807',
+    # Public exception names (ClientStopped, RouteNotFound, ScpiException, ...)
+    # are part of the released API; renaming them would break users.
+    'N818',
+]
 
 extend-safe-fixes = [
     "C408",
