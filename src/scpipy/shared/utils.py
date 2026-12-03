@@ -34,7 +34,8 @@ def format_scpi_full_keyword(keyword: str) -> str:
     :param keyword: SCPI keyword to format.
     :type keyword: str
 
-    :return: Keyword with the short form in uppercase and the rest in lowercase.
+    :return: Keyword with the short form in uppercase and the rest
+        in lowercase.
     :rtype: str
     """
     n = scpi_short_length(keyword)
