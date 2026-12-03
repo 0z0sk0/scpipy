@@ -219,7 +219,12 @@ jobs:
   pypi:
     name: "publish: PyPI"
     needs: [docs]
-    if: github.ref_type == 'tag'
+    # always(): without it GitHub adds an implicit success(), which is false
+    # because `changes` (an indirect dependency) is skipped on tags.
+    if: >-
+      always()
+      && github.ref_type == 'tag'
+      && needs.docs.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       id-token: write  # trusted publishing
@@ -238,7 +243,11 @@ jobs:
   github-release:
     name: "publish: GitHub Release"
     needs: [pypi]
-    if: github.ref_type == 'tag'
+    # always(): see `pypi` above.
+    if: >-
+      always()
+      && github.ref_type == 'tag'
+      && needs.pypi.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: write
