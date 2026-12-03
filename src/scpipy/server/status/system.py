@@ -17,7 +17,7 @@ class StatusSystem:
     compelete operations.
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         self._event_status = int(StandardEvent.POWER_ON)
         self._event_enable = 0
         self._service_request_enable = 0
@@ -26,9 +26,11 @@ class StatusSystem:
         self._service_request = asyncio.Event()
         self.operation = StatusRegister(on_change=self._refresh)
         self.questionable = StatusRegister(on_change=self._refresh)
-        self._pending: set[Any] = set()
-        self._opc_requests: list[set[Any]] = []
-        self._waiters: list[tuple[set[Any], asyncio.Future[bool], bool]] = []
+        self._pending: set[object] = set()
+        self._opc_requests: list[set[object]] = []
+        self._waiters: list[
+            tuple[set[object], asyncio.Future[bool], bool]
+        ] = []
 
     @property
     def event_status(self) -> int:
@@ -52,7 +54,7 @@ class StatusSystem:
         self._refresh()
         return result
 
-    def raise_event(self, mask: int):
+    def raise_event(self, mask: int) -> None:
         self._event_status |= _soft_clamp_value(mask, 0xFF)
         self._refresh()
 
@@ -67,7 +69,7 @@ class StatusSystem:
         return self._event_enable
 
     @event_enable.setter
-    def event_enable(self, value: int):
+    def event_enable(self, value: int) -> None:
         """
         *ESE.
 
@@ -91,7 +93,7 @@ class StatusSystem:
         return self._service_request_enable
 
     @service_request_enable.setter
-    def service_request_enable(self, value: int):
+    def service_request_enable(self, value: int) -> None:
         """
         *SRE.
 
@@ -148,17 +150,17 @@ class StatusSystem:
         """
         return bool(self.status_byte & StatusByte.MASTER_SUMMARY)
 
-    def _refresh(self):
+    def _refresh(self) -> None:
         if self.service_requested:
             self._service_request.set()
         else:
             self._service_request.clear()
 
-    async def wait_for_service_request(self):
+    async def wait_for_service_request(self) -> None:
         """Wait until a Service Request (SRQ) is triggered by instrument."""
         await self._service_request.wait()
 
-    def set_error_available(self, value: bool):
+    def set_error_available(self, value: bool) -> None:
         self._error_available = value
         self._refresh()
 
@@ -172,7 +174,7 @@ class StatusSystem:
             self._responses_pending -= 1
             self._refresh()
 
-    def record_error(self, code: int):
+    def record_error(self, code: int) -> None:
         if -199 <= code <= -100:
             event = StandardEvent.COMMAND_ERROR
         elif -299 <= code <= -200:
@@ -193,7 +195,7 @@ class StatusSystem:
             return
         self.raise_event(event)
 
-    def preset(self):
+    def preset(self) -> None:
         """
         STATus:PRESet.
 
@@ -202,7 +204,7 @@ class StatusSystem:
         self.operation.preset()
         self.questionable.preset()
 
-    def clear(self):
+    def clear(self) -> None:
         """
         *CLS.
 
@@ -239,9 +241,9 @@ class StatusSystem:
         cleanup callback upon task completion.
 
         :param coroutine: Coroutine representing operation.
-        :type coroutine: Coroutine[Any, Any, _Result]
+        :type coroutine: Coroutine[Any, Any, Result]
         :return: Scheduled asyncio Task handling operation.
-        :rtype: asyncio.Task[_Result]
+        :rtype: asyncio.Task[Result]
         """
         task = asyncio.create_task(coroutine)
         token = object()
@@ -251,7 +253,7 @@ class StatusSystem:
         )
         return task
 
-    def _complete_operation(self, token: Any):
+    def _complete_operation(self, token: object) -> None:
         self._pending.remove(token)
         for request in tuple(self._opc_requests):
             request.discard(token)
@@ -263,7 +265,7 @@ class StatusSystem:
             if not pending and not future.done():
                 future.set_result(True)
 
-    def request_operation_complete(self):
+    def request_operation_complete(self) -> None:
         """
         *OPC.
 
@@ -284,7 +286,9 @@ class StatusSystem:
     ) -> bool:
         if not self._pending:
             return True
-        future = asyncio.get_running_loop().create_future()
+        future: asyncio.Future[bool] = (
+            asyncio.get_running_loop().create_future()
+        )
         waiter = (set(self._pending), future, cancel_on_clear)
         self._waiters.append(waiter)
         try:

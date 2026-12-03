@@ -45,7 +45,7 @@ class ScpiException(Exception):
     :type error: ScpiError
     """
 
-    def __init__(self, error: ScpiError):
+    def __init__(self, error: ScpiError) -> None:
         self.error = error
         super().__init__(str(error))
 
@@ -65,10 +65,11 @@ class ErrorQueue:
         max_size: int,
         *,
         on_change: Callable[[ScpiError | None], None] | None = None,
-    ):
+    ) -> None:
         if max_size <= 0:
             raise ValueError('max_size must be > 0')
 
+        self._max_size = max_size
         self._on_change = on_change
         self.__queue: collections.deque[ScpiError] = collections.deque(
             maxlen=max_size,
@@ -90,7 +91,7 @@ class ErrorQueue:
         self._notify(None)
         return str(error)
 
-    def put(self, item: ScpiError):
+    def put(self, item: ScpiError) -> None:
         """
         Add an error to the queue.
 
@@ -100,7 +101,7 @@ class ErrorQueue:
         :param item: SCPI error to add to the queue.
         :type item: ScpiError
         """
-        if len(self.__queue) < self.__queue.maxlen:
+        if len(self.__queue) < self._max_size:
             self.__queue.append(item)
             self._notify(item)
             return
@@ -114,7 +115,7 @@ class ErrorQueue:
         self._notify(item)
         self._notify(DefaultScpiErrors.QUEUE_OVERFLOW.value)
 
-    def clear(self):
+    def clear(self) -> None:
         """
         Remove all errors from the queue.
         """

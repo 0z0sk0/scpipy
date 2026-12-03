@@ -23,19 +23,16 @@ class Context:
         self,
         error_queue_size: int = 100,
         state: dict[Any, Any] | None = None,
-    ):
+    ) -> None:
         self.status = StatusSystem()
         self.error_queue = ErrorQueue(
             error_queue_size,
             on_change=self._error_queue_changed,
         )
 
-        if state is not None:
-            self.state = state
-        else:
-            self.state = {}
+        self.state: dict[Any, Any] = state if state is not None else {}
 
-    def push_error(self, error: ScpiError):
+    def push_error(self, error: ScpiError) -> None:
         """
         Add an error to the error queue.
 
@@ -53,18 +50,18 @@ class Context:
         """
         return self.error_queue.get()
 
-    def clear_errors(self):
+    def clear_errors(self) -> None:
         """
         Remove all errors from the error queue.
         """
         self.error_queue.clear()
 
-    def _error_queue_changed(self, error: ScpiError | None):
+    def _error_queue_changed(self, error: ScpiError | None) -> None:
         self.status.set_error_available(bool(self.error_queue))
         if error is not None:
             self.status.record_error(error.code)
 
-    def clear_status(self):
+    def clear_status(self) -> None:
         """
         Remove all errors from the error queue and clear status registers.
         """

@@ -1,6 +1,6 @@
 import inspect
 from collections.abc import Callable
-from typing import TypeVar
+from typing import TypeVar, overload
 
 from scpipy.server.context import Context
 from scpipy.server.exceptions import (
@@ -61,11 +61,11 @@ class ExceptionHandler:
     Store and resolve exception handlers for SCPI dispatching.
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         self._handlers: dict[type[Exception], ExceptionCallback] = {}
         self._register_default_exceptions()
 
-    def _register_default_exceptions(self):
+    def _register_default_exceptions(self) -> None:
         self._handlers[ScpiException] = self._handle_scpi_exception
         self._handlers[ParserSyntaxError] = self._handle_parse_error
         self._handlers[RouteNotFound] = self._handle_route_not_found
@@ -79,11 +79,25 @@ class ExceptionHandler:
             self._handle_unexpected_argument_error
         )
 
+    @overload
+    def add_exception_handler(
+        self,
+        exc_type: type[Exception],
+        handler: ExceptionCallback,
+    ) -> ExceptionCallback: ...
+
+    @overload
+    def add_exception_handler(
+        self,
+        exc_type: type[Exception],
+        handler: None = None,
+    ) -> Callable[[ExceptionCallback], ExceptionCallback]: ...
+
     def add_exception_handler(
         self,
         exc_type: type[Exception],
         handler: ExceptionCallback | None = None,
-    ):
+    ) -> ExceptionCallback | Callable[[ExceptionCallback], ExceptionCallback]:
         """
         Register an exception handler.
 
@@ -92,14 +106,16 @@ class ExceptionHandler:
         :param handler: Callback that converts an exception into a SCPI error.
         :type handler: ExceptionCallback | None
 
-        :return: Registered handler or decorator wrapper.
-        :rtype: ExceptionCallback
+        :return: Registered handler, or a decorator when ``handler`` is
+            omitted.
+        :rtype: ExceptionCallback | Callable[[ExceptionCallback],
+            ExceptionCallback]
         """
         if handler is not None:
             self._handlers[exc_type] = handler
             return handler
 
-        def wrapper(func: ExceptionCallback):
+        def wrapper(func: ExceptionCallback) -> ExceptionCallback:
             self._handlers[exc_type] = func
             return func
 
@@ -108,11 +124,12 @@ class ExceptionHandler:
     def include_class(
         self,
         container: type[_Container] | _Container,
-        *args,
-        **kwargs,
+        *args: object,
+        **kwargs: object,
     ) -> _Container:
         """Bind and register all methods marked with handles()"""
-        if inspect.isclass(container):
+        instance: _Container
+        if isinstance(container, type):
             instance = container(*args, **kwargs)
         else:
             if args or kwargs:

@@ -1,3 +1,10 @@
+from collections.abc import Callable
+from contextlib import AbstractAsyncContextManager
+from typing import Any
+
+Lifespan = Callable[[Any], AbstractAsyncContextManager[Any]]
+
+
 class LifespanManager:
     """
     Manage application lifespan hooks and shared state.
@@ -8,16 +15,16 @@ class LifespanManager:
 
     :param generator: Async context manager factory used to handle startup and
         shutdown logic.
-    :type generator: Any
+    :type generator: Lifespan | None
     """
 
-    def __init__(self, generator):
+    def __init__(self, generator: Lifespan | None) -> None:
         self._generator = generator
-        self._ctx = None
+        self._ctx: AbstractAsyncContextManager[Any] | None = None
 
-        self.state = {}
+        self.state: dict[Any, Any] = {}
 
-    async def startup(self, target):
+    async def startup(self, target: object) -> None:
         """
         Run startup logic and initialize shared state.
 
@@ -26,7 +33,7 @@ class LifespanManager:
         ``state``.
 
         :param target: Target object passed to the lifespan factory.
-        :type target: Any
+        :type target: object
         """
         if not self._generator:
             return
@@ -38,7 +45,7 @@ class LifespanManager:
         if isinstance(user_state, dict):
             self.state.update(user_state)
 
-    async def shutdown(self):
+    async def shutdown(self) -> None:
         """
         Run shutdown logic and clear managed state.
 

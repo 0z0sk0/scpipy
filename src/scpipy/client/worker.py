@@ -1,5 +1,6 @@
 import asyncio
 import contextlib
+from typing import cast
 
 import pyvisa
 
@@ -27,7 +28,7 @@ class Worker:
         instrument: pyvisa.resources.MessageBasedResource,
         *,
         queue_size: int = 0,
-    ):
+    ) -> None:
         self._instrument = instrument
         self._queue: asyncio.Queue[QueueItem] = asyncio.Queue(
             maxsize=queue_size,
@@ -36,7 +37,7 @@ class Worker:
         self._closing = False
         self._closed = False
 
-    def start(self):
+    def start(self) -> None:
         """
         Start the background worker task.
 
@@ -63,7 +64,7 @@ class Worker:
             closing, or is already closed.
         """
         result = await self._submit(OperationType.WRITE, command)
-        return int(result)
+        return cast(int, result)
 
     async def read(self) -> str:
         """
@@ -94,7 +95,7 @@ class Worker:
         result = await self._submit(OperationType.QUERY, command)
         return str(result)
 
-    async def close(self):
+    async def close(self) -> None:
         """
         Stop the worker and close the instrument.
 
@@ -137,7 +138,7 @@ class Worker:
         await self._queue.put(QueueItem(op, value, future))
         return await future
 
-    async def _run(self):
+    async def _run(self) -> None:
         try:
             while True:
                 item = await self._queue.get()
@@ -194,10 +195,10 @@ class Worker:
             case _:
                 raise ValueError(f'Unsupported operation type: {item.type}')
 
-    def _sync_close(self):
+    def _sync_close(self) -> None:
         self._instrument.close()
 
-    def _fail_pending_operations(self, exc: Exception):
+    def _fail_pending_operations(self, exc: Exception) -> None:
         while True:
             try:
                 item = self._queue.get_nowait()

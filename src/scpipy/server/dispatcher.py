@@ -9,7 +9,8 @@ from scpipy.server.exceptions import (
 from scpipy.server.routing import Route, Router
 from scpipy.shared.ast import Command, Node
 from scpipy.shared.errors import ScpiException
-from scpipy.shared.parser import ParseError, Parser
+from scpipy.shared.exceptions import ParseError
+from scpipy.shared.parser import Parser
 
 
 class Dispatcher:
@@ -51,7 +52,7 @@ class Dispatcher:
                 ),
             ) from exc
 
-        responses = []
+        responses: list[str] = []
 
         for command in commands:
             response = await self._dispatch_command(context, command)
@@ -85,7 +86,7 @@ class Dispatcher:
         except Exception as exc:
             raise ScpiException(
                 self._exception_handlers.resolve(exc, context, command),
-            )
+            ) from exc
 
     def _route(self, command: Command) -> tuple[Route, dict[str, str]]:
         for route in self._router.routes.values():
@@ -114,7 +115,7 @@ class Dispatcher:
         pattern_nodes: list[Node],
     ) -> dict[str, str] | None:
         node_index = 0
-        bindings = {}
+        bindings: dict[str, str] = {}
 
         for pattern_node in pattern_nodes:
             if node_index >= len(nodes):
@@ -142,11 +143,11 @@ class Dispatcher:
             return None
 
         node_arg = node.arg.value if node.arg is not None else None
-        pattern_arg = pattern.arg.value if pattern.arg is not None else None
 
-        if pattern_arg is None:
-            result = {} if node_arg is None else None
-            return result
+        if pattern.arg is None:
+            return {} if node_arg is None else None
+
+        pattern_arg = pattern.arg.value
 
         if pattern.arg.pattern:
             if node_arg is None:
