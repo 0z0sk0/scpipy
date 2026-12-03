@@ -1,4 +1,7 @@
-def test_parser_block_command(parser):
+from scpipy.shared.parser import Parser
+
+
+def test_parser_block_command(parser: Parser):
     parsed_commands = parser.parse('SYSTem:READy;STATe')
 
     assert len(parsed_commands) == 2
@@ -37,7 +40,7 @@ def test_parser_block_command(parser):
     assert second_child_node.optional is False
 
 
-def test_parser_block_command_with_args(parser):
+def test_parser_block_command_with_args(parser: Parser):
     parsed_commands = parser.parse('SOURce1:POWer 10;VOLTage 20')
 
     first = parsed_commands[0]
@@ -52,7 +55,7 @@ def test_parser_block_command_with_args(parser):
     assert second.nodes[1].short == 'VOLT'
 
 
-def test_parser_block_command_with_mixed_query(parser):
+def test_parser_block_command_with_mixed_query(parser: Parser):
     parsed_commands = parser.parse('SYSTem:READy?;STATe?')
 
     assert len(parsed_commands) == 2
@@ -70,7 +73,7 @@ def test_parser_block_command_with_mixed_query(parser):
     assert len(second.nodes) == 2
 
 
-def test_parser_block_command_with_common_query(parser):
+def test_parser_block_command_with_common_query(parser: Parser):
     parsed_commands = parser.parse('*IDN?;*CLS?')
 
     assert len(parsed_commands) == 2
@@ -91,7 +94,7 @@ def test_parser_block_command_with_common_query(parser):
     assert second.nodes[0].full == '*CLS'
 
 
-def test_parser_block_command_with_quoted_args(parser):
+def test_parser_block_command_with_quoted_args(parser: Parser):
     commands = parser.parse(
         ':DISP:TEXT "A;B,C";*OPC?;STATe?;:SYSTem:ERRor?',
     )

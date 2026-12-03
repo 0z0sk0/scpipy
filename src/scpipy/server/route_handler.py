@@ -3,6 +3,7 @@ from __future__ import annotations
 import dataclasses
 import inspect
 from collections.abc import Callable
+from typing import Any
 
 from scpipy.server.exceptions import (
     InvalidHandlerError,
@@ -19,7 +20,7 @@ from scpipy.shared.ast import Command
 class RouteHandler:
     """Bind an SCPI command pattern to a handler callable."""
 
-    handler: Callable
+    handler: Callable[..., Any]
     pattern: Command
     _signature: inspect.Signature = dataclasses.field(init=False)
     _user_defined_args: tuple[inspect.Parameter, ...] = dataclasses.field(
@@ -27,7 +28,7 @@ class RouteHandler:
     )
     _pattern_node_arg_names: tuple[str, ...] = dataclasses.field(init=False)
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         self._signature = inspect.signature(self.handler)
         handler_args = tuple(self._signature.parameters.values())
 
@@ -59,7 +60,7 @@ class RouteHandler:
     def _get_dummy_arg_count(self) -> int:
         return len(self.pattern.args)
 
-    def _validate_handler(self):
+    def _validate_handler(self) -> None:
         try:
             dummy_args = (None,) * self._get_dummy_arg_count()
             dummy_kwargs = dict.fromkeys(self._pattern_node_arg_names)
@@ -72,16 +73,16 @@ class RouteHandler:
         except TypeError as exc:
             raise PatternMismatchError(
                 f'Handler signature mismatch with pattern: {exc}',
-            )
+            ) from exc
 
     def _build_call_args(
         self,
-        context,
-        args: tuple,
-        kwargs: dict,
-    ) -> tuple[list, dict]:
-        out_args = [context]
-        out_kwargs = {}
+        context: object | None,
+        args: tuple[Any, ...],
+        kwargs: dict[str, Any],
+    ) -> tuple[list[Any], dict[str, Any]]:
+        out_args: list[Any] = [context]
+        out_kwargs: dict[str, Any] = {}
 
         handler_remaining_args = list(args)
         handler_remaining_kwargs = dict(kwargs)
@@ -93,7 +94,8 @@ class RouteHandler:
 
                 else:
                     raise MissingPositionalArgsError(
-                        f'missing required positional argument: {handler_arg.name}',
+                        'missing required positional argument: '
+                        f'{handler_arg.name}',
                     )
 
             elif handler_arg.kind is inspect.Parameter.POSITIONAL_OR_KEYWORD:
@@ -107,7 +109,8 @@ class RouteHandler:
 
                 elif handler_arg.default is inspect.Parameter.empty:
                     raise MissingPositionalArgsError(
-                        f'missing required positional argument: {handler_arg.name}',
+                        'missing required positional argument: '
+                        f'{handler_arg.name}',
                     )
 
             elif handler_arg.kind is inspect.Parameter.VAR_POSITIONAL:
@@ -122,7 +125,8 @@ class RouteHandler:
 
                 elif handler_arg.default is inspect.Parameter.empty:
                     raise MissingKeywordArgsError(
-                        f'missing required keyword argument: {handler_arg.name}',
+                        'missing required keyword argument: '
+                        f'{handler_arg.name}',
                     )
 
             elif handler_arg.kind is inspect.Parameter.VAR_KEYWORD:
@@ -131,7 +135,8 @@ class RouteHandler:
 
         if handler_remaining_args:
             raise UnexpectedPositionalArgsError(
-                f'too many positional arguments: {tuple(handler_remaining_args)!r}',
+                'too many positional arguments: '
+                f'{tuple(handler_remaining_args)!r}',
             )
 
         if handler_remaining_kwargs:
@@ -144,30 +149,39 @@ class RouteHandler:
 
     def validate_call(
         self,
-        context,
-        args: tuple,
-        kwargs: dict,
+        context: object | None,
+        args: tuple[Any, ...],
+        kwargs: dict[str, Any],
     ) -> inspect.BoundArguments:
         """Validate a handler call and return the bound arguments."""
         if context is None:
             raise InvalidHandlerError('Missing required context argument')
 
         try:
-            args, kwargs = self._build_call_args(context, args, kwargs)
-            bound = self._signature.bind(*args, **kwargs)
+            call_args, call_kwargs = self._build_call_args(
+                context,
+                args,
+                kwargs,
+            )
+            bound = self._signature.bind(*call_args, **call_kwargs)
             bound.apply_defaults()
             return bound
         except TypeError as e:
             msg = str(e)
             if 'missing' in msg:
-                raise MissingPositionalArgsError(msg)
+                raise MissingPositionalArgsError(msg) from e
             if 'positional argument' in msg:
-                raise UnexpectedPositionalArgsError(msg)
+                raise UnexpectedPositionalArgsError(msg) from e
             if 'keyword argument' in msg:
-                raise UnexpectedKeywordArgsError(msg)
-            raise InvalidHandlerError(msg)
+                raise UnexpectedKeywordArgsError(msg) from e
+            raise InvalidHandlerError(msg) from e
 
-    def invoke(self, context, *args, **kwargs):
+    def invoke(
+        self,
+        context: object,
+        *args: object,
+        **kwargs: object,
+    ) -> object:
         """Validate the call and invoke the wrapped handler."""
         bound = self.validate_call(context, args, kwargs)
         return self.handler(*bound.args, **bound.kwargs)

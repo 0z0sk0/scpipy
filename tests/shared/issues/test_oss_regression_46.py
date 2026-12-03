@@ -21,7 +21,7 @@ from scpipy.shared.parser import Parser
         '"",,2',
     ],
 )
-def test_reject_empty_command_parameters(arguments):
+def test_reject_empty_command_parameters(arguments: str):
     with pytest.raises(ParseError, match='^Empty argument$'):
         Parser().parse('SOUR:POW ' + arguments)
 
@@ -38,7 +38,10 @@ def test_reject_empty_command_parameters(arguments):
         ('DISP:TEXT "  "', ['"  "']),
     ],
 )
-def test_valid_command_parameters_are_preserved(command, expected):
+def test_valid_command_parameters_are_preserved(
+    command: str,
+    expected: list[str],
+):
     parsed = Parser().parse(command)
 
     assert len(parsed) == 1

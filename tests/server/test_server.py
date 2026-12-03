@@ -1,43 +1,59 @@
 import asyncio
 from contextlib import asynccontextmanager
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from scpipy.server.context import Context
 from scpipy.server.exceptions import (
     AlreadyStarted,
     ConfigureException,
     LogicException,
 )
 from scpipy.server.routing import Router
+from scpipy.server.server import Server
+from scpipy.shared.ast import Command
 from scpipy.shared.errors import ScpiError
 
 
 @pytest.mark.parametrize('host,port', [(None, 5025), ('127.0.0.1', None)])
-def test_run_requires_address(server_factory, host, port):
+def test_run_requires_address(
+    server_factory: type[Server],
+    host: str | None,
+    port: int | None,
+):
     with pytest.raises(ConfigureException):
+        # Deliberately missing host or port.
+        # pyrefly: ignore[bad-argument-type]
         server_factory(host, port).run()
 
 
-def test_run_rejects_already_started_server(server_factory):
+def test_run_rejects_already_started_server(
+    server_factory: type[Server],
+    monkeypatch: pytest.MonkeyPatch,
+):
     server = server_factory('127.0.0.1', 0)
-    server._server = object()
+    monkeypatch.setattr(server, '_server', object())
     with pytest.raises(AlreadyStarted):
         server.run()
 
 
-def test_run_uses_lifecycle_and_resets_stop_event(server_factory, monkeypatch):
+def test_run_uses_lifecycle_and_resets_stop_event(
+    server_factory: type[Server],
+    monkeypatch: pytest.MonkeyPatch,
+):
     server = server_factory('127.0.0.1', 0)
 
     async def listen():
         assert not server._stop_event.is_set()
 
-    server._listen = listen
+    monkeypatch.setattr(server, '_listen', listen)
     server.stop()
     server.run()
 
 
-def test_context_sharing_and_queue_capacity(server_factory):
+def test_context_sharing_and_queue_capacity(server_factory: type[Server]):
     server = server_factory(
         '127.0.0.1',
         0,
@@ -54,8 +70,8 @@ def test_context_sharing_and_queue_capacity(server_factory):
 
 @pytest.mark.asyncio
 async def test_client_handler_returns_responses_and_queues_errors(
-    server_factory,
-    streams,
+    server_factory: type[Server],
+    streams: tuple[MagicMock, MagicMock],
 ):
     server = server_factory('127.0.0.1', 0)
     reader, writer = streams
@@ -78,20 +94,20 @@ async def test_client_handler_returns_responses_and_queues_errors(
 
 @pytest.mark.asyncio
 async def test_include_router_and_custom_exception_handler(
-    server_factory,
-    streams,
+    server_factory: type[Server],
+    streams: tuple[MagicMock, MagicMock],
 ):
     server = server_factory('127.0.0.1', 0)
     router = Router()
 
-    def fail(context):
+    def fail(context: Context):
         raise ValueError('custom')
 
     router.add_route('USER?', fail)
     server.include_router([router])
 
     @server.add_exception_handler(ValueError)
-    def handler(exc, context, command):
+    def handler(exc: Exception, context: Context, command: Command | None):
         return ScpiError(-222, 'custom')
 
     reader, writer = streams
@@ -101,7 +117,10 @@ async def test_include_router_and_custom_exception_handler(
 
 
 @pytest.mark.asyncio
-async def test_setter_does_not_write_or_drain(server_factory, streams):
+async def test_setter_does_not_write_or_drain(
+    server_factory: type[Server],
+    streams: tuple[MagicMock, MagicMock],
+):
     server = server_factory('127.0.0.1', 0)
     reader, writer = streams
     reader.readline.side_effect = [b'*CLS\n', b'']
@@ -112,8 +131,8 @@ async def test_setter_does_not_write_or_drain(server_factory, streams):
 
 @pytest.mark.asyncio
 async def test_handler_cancelled_read_cleans_up_and_propagates(
-    server_factory,
-    streams,
+    server_factory: type[Server],
+    streams: tuple[MagicMock, MagicMock],
 ):
     server = server_factory('127.0.0.1', 0)
     reader, writer = streams
@@ -126,8 +145,8 @@ async def test_handler_cancelled_read_cleans_up_and_propagates(
 
 @pytest.mark.asyncio
 async def test_close_client_suppresses_connection_close_error(
-    server_factory,
-    streams,
+    server_factory: type[Server],
+    streams: tuple[MagicMock, MagicMock],
 ):
     server = server_factory('127.0.0.1', 0)
     _, writer = streams
@@ -138,15 +157,19 @@ async def test_close_client_suppresses_connection_close_error(
 
 
 @pytest.mark.asyncio
-async def test_unconfigured_dispatcher_raises(server_factory, streams):
+async def test_unconfigured_dispatcher_raises(
+    server_factory: type[Server],
+    streams: tuple[MagicMock, MagicMock],
+    monkeypatch: pytest.MonkeyPatch,
+):
     server = server_factory('127.0.0.1', 0)
-    server._dispatcher = None
+    monkeypatch.setattr(server, '_dispatcher', None)
     with pytest.raises(LogicException, match='Dispatcher'):
         await server._handle_client(*streams)
 
 
 @pytest.mark.asyncio
-async def test_close_listener_and_guard(server_factory):
+async def test_close_listener_and_guard(server_factory: type[Server]):
     server = server_factory('127.0.0.1', 0)
     with pytest.raises(LogicException):
         await server._close()
@@ -160,7 +183,10 @@ async def test_close_listener_and_guard(server_factory):
 
 
 @pytest.mark.asyncio
-async def test_close_writers_and_tasks(server_factory, streams):
+async def test_close_writers_and_tasks(
+    server_factory: type[Server],
+    streams: tuple[MagicMock, MagicMock],
+):
     server = server_factory('127.0.0.1', 0)
     _, writer = streams
     server._client_writers.add(writer)
@@ -175,13 +201,13 @@ async def test_close_writers_and_tasks(server_factory, streams):
 
 @pytest.mark.asyncio
 async def test_tcp_lifecycle_handles_error_and_keeps_connection_alive(
-    server_factory,
-    monkeypatch,
+    server_factory: type[Server],
+    monkeypatch: pytest.MonkeyPatch,
 ):
     events = []
 
     @asynccontextmanager
-    async def lifespan(server):
+    async def lifespan(server: Server):
         events.append('startup')
         yield {'ready': True}
         events.append('shutdown')
@@ -190,7 +216,7 @@ async def test_tcp_lifecycle_handles_error_and_keeps_connection_alive(
     listening = asyncio.Event()
     original = asyncio.start_server
 
-    async def start_server(*args, **kwargs):
+    async def start_server(*args: Any, **kwargs: Any):
         listener = await original(*args, **kwargs)
         listening.set()
         return listener
@@ -200,6 +226,7 @@ async def test_tcp_lifecycle_handles_error_and_keeps_connection_alive(
     writer = None
     try:
         await asyncio.wait_for(listening.wait(), 5)
+        assert server._server is not None
         port = server._server.sockets[0].getsockname()[1]
         reader, writer = await asyncio.open_connection('127.0.0.1', port)
         writer.write(b':CHANnel<>:DISPlay?\nSYST:ERR?\nSYST:ERR?\n')

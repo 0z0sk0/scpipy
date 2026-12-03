@@ -1,10 +1,15 @@
+from collections.abc import Callable
 from functools import wraps
+from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
+from typing_extensions import override
 
 from scpipy.server import Context, Router, handles
 from scpipy.server.exception_handler import ExceptionHandler
 from scpipy.server.exceptions import RouteNotFound
+from scpipy.server.server import Server
 from scpipy.shared.ast import Command
 from scpipy.shared.errors import ScpiError, ScpiException
 from scpipy.shared.parser import Parser
@@ -23,12 +28,17 @@ class OtherError(Exception):
 
 
 class UserHandlers:
-    def __init__(self, message='device failure'):
+    def __init__(self, message: str = 'device failure'):
         self.message = message
         self.calls = []
 
     @handles(DeviceError)
-    def device_error(self, exc, context, command):
+    def device_error(
+        self,
+        exc: Exception,
+        context: Context,
+        command: Command | None,
+    ):
         self.calls.append((exc, context, command))
         return ScpiError(-200, self.message)
 
@@ -67,7 +77,10 @@ def test_existing_instance_and_keyword_constructor_arguments():
     'args,kwargs',
     [(('extra',), {}), ((), {'message': 'extra'})],
 )
-def test_instance_rejects_constructor_arguments(args, kwargs):
+def test_instance_rejects_constructor_arguments(
+    args: tuple[str, ...],
+    kwargs: dict[str, str],
+):
     with pytest.raises(TypeError, match='require a class'):
         ExceptionHandler().include_class(UserHandlers(), *args, **kwargs)
 
@@ -76,7 +89,12 @@ def test_stacked_and_multiple_exception_types_are_supported():
     class Handlers:
         @handles(DeviceError, OtherError)
         @handles(DeviceError, ValueError)
-        def handle(self, exc, context, command):
+        def handle(
+            self,
+            exc: Exception,
+            context: Context,
+            command: Command | None,
+        ):
             return ScpiError(-200, 'shared')
 
     registry = ExceptionHandler()
@@ -87,15 +105,27 @@ def test_stacked_and_multiple_exception_types_are_supported():
 
 @pytest.mark.parametrize('descriptor', [staticmethod, classmethod])
 @pytest.mark.parametrize('outer_handles', [False, True])
-def test_descriptors_support_both_decorator_orders(descriptor, outer_handles):
+def test_descriptors_support_both_decorator_orders(
+    descriptor: type,
+    outer_handles: bool,
+):
     if descriptor is staticmethod:
 
-        def callback(exc, context, command):
+        def callback(
+            exc: Exception,
+            context: Context,
+            command: Command | None,
+        ):
             return ScpiError(-200, 'static')
 
     else:
 
-        def callback(cls, exc, context, command):
+        def callback(
+            cls: type,
+            exc: Exception,
+            context: Context,
+            command: Command | None,
+        ):
             return ScpiError(-200, cls.__name__)
 
     if outer_handles:
@@ -113,7 +143,12 @@ def test_inherited_classmethod_binds_concrete_subclass():
     class Base:
         @classmethod
         @handles(DeviceError)
-        def handle(cls, exc, context, command):
+        def handle(
+            cls,
+            exc: Exception,
+            context: Context,
+            command: Command | None,
+        ):
             return ScpiError(-200, cls.__name__)
 
     class Child(Base):
@@ -127,12 +162,23 @@ def test_inherited_classmethod_binds_concrete_subclass():
 def test_decorated_override_and_inherited_methods():
     class Base(UserHandlers):
         @handles(OtherError)
-        def other(self, exc, context, command):
+        def other(
+            self,
+            exc: Exception,
+            context: Context,
+            command: Command | None,
+        ):
             return ScpiError(-201, 'inherited')
 
     class Child(Base):
+        @override
         @handles(RangeError)
-        def device_error(self, exc, context, command):
+        def device_error(
+            self,
+            exc: Exception,
+            context: Context,
+            command: Command | None,
+        ):
             return ScpiError(-222, 'child')
 
     registry = ExceptionHandler()
@@ -147,11 +193,22 @@ def test_decorated_override_and_inherited_methods():
 
 def test_undecorated_override_suppresses_base_handler():
     class Child(UserHandlers):
-        def device_error(self, exc, context, command):
+        @override
+        def device_error(
+            self,
+            exc: Exception,
+            context: Context,
+            command: Command | None,
+        ):
             return ScpiError(-222, 'undecorated')
 
         @handles(OtherError)
-        def other(self, exc, context, command):
+        def other(
+            self,
+            exc: Exception,
+            context: Context,
+            command: Command | None,
+        ):
             return ScpiError(-201, 'other')
 
     registry = ExceptionHandler()
@@ -163,17 +220,34 @@ def test_undecorated_override_suppresses_base_handler():
 def test_diamond_mro_uses_effective_method_once():
     class Root:
         @handles(DeviceError)
-        def handle(self, exc, context, command):
+        def handle(
+            self,
+            exc: Exception,
+            context: Context,
+            command: Command | None,
+        ):
             return ScpiError(-200, 'root')
 
     class Left(Root):
+        @override
         @handles(DeviceError)
-        def handle(self, exc, context, command):
+        def handle(
+            self,
+            exc: Exception,
+            context: Context,
+            command: Command | None,
+        ):
             return ScpiError(-200, 'left')
 
     class Right(Root):
+        @override
         @handles(DeviceError)
-        def handle(self, exc, context, command):
+        def handle(
+            self,
+            exc: Exception,
+            context: Context,
+            command: Command | None,
+        ):
             return ScpiError(-200, 'right')
 
     class Child(Left, Right):
@@ -207,9 +281,9 @@ def test_decorated_property_is_rejected_without_calling_getter():
 
 
 def test_wrapped_synchronous_handler_is_supported():
-    def wrap(func):
+    def wrap(func: Callable[..., object]):
         @wraps(func)
-        def wrapper(*args, **kwargs):
+        def wrapper(*args: Any, **kwargs: Any):
             return func(*args, **kwargs)
 
         return wrapper
@@ -217,7 +291,12 @@ def test_wrapped_synchronous_handler_is_supported():
     class Handlers:
         @handles(DeviceError)
         @wrap
-        def handle(self, exc, context, command):
+        def handle(
+            self,
+            exc: Exception,
+            context: Context,
+            command: Command | None,
+        ):
             return ScpiError(-200, 'wrapped')
 
     registry = ExceptionHandler()
@@ -230,11 +309,21 @@ def test_wrapped_synchronous_handler_is_supported():
 def test_duplicate_class_handlers_do_not_partially_override_registry():
     class Handlers:
         @handles(RouteNotFound)
-        def first(self, exc, context, command):
+        def first(
+            self,
+            exc: Exception,
+            context: Context,
+            command: Command | None,
+        ):
             return ScpiError(-200, 'override')
 
         @handles(RouteNotFound)
-        def duplicate(self, exc, context, command):
+        def duplicate(
+            self,
+            exc: Exception,
+            context: Context,
+            command: Command | None,
+        ):
             return ScpiError(-201, 'duplicate')
 
     registry = ExceptionHandler()
@@ -247,15 +336,41 @@ def test_duplicate_class_handlers_do_not_partially_override_registry():
     assert registry._handlers == previous
 
 
+def _too_few_parameters(self: object, exc: Exception) -> None:
+    return None
+
+
+def _extra_required_parameter(
+    self: object,
+    exc: Exception,
+    context: Context,
+    command: Command | None,
+    required: object,
+) -> None:
+    return None
+
+
+def _keyword_only_parameters(
+    self: object,
+    *,
+    exc: Exception,
+    context: Context,
+    command: Command | None,
+) -> None:
+    return None
+
+
 @pytest.mark.parametrize(
     'callback',
     [
-        lambda self, exc: None,
-        lambda self, exc, context, command, required: None,
-        lambda self, *, exc, context, command: None,
+        _too_few_parameters,
+        _extra_required_parameter,
+        _keyword_only_parameters,
     ],
 )
-def test_bad_signature_does_not_partially_register(callback):
+def test_bad_signature_does_not_partially_register(
+    callback: Callable[..., None],
+):
     class Handlers(UserHandlers):
         bad = handles(OtherError)(callback)
 
@@ -270,18 +385,33 @@ def test_bad_signature_does_not_partially_register(callback):
     'kind',
     ['coroutine', 'async_generator', 'generator', 'wrapped_coroutine'],
 )
-def test_non_synchronous_handlers_are_rejected_at_registration(kind):
-    async def coroutine(self, exc, context, command):
+def test_non_synchronous_handlers_are_rejected_at_registration(kind: str):
+    async def coroutine(
+        self: object,
+        exc: Exception,
+        context: Context,
+        command: Command | None,
+    ):
         return ScpiError(-200, 'async')
 
-    async def async_generator(self, exc, context, command):
+    async def async_generator(
+        self: object,
+        exc: Exception,
+        context: Context,
+        command: Command | None,
+    ):
         yield ScpiError(-200, 'async gen')
 
-    def generator(self, exc, context, command):
+    def generator(
+        self: object,
+        exc: Exception,
+        context: Context,
+        command: Command | None,
+    ):
         yield ScpiError(-200, 'gen')
 
     @wraps(coroutine)
-    def wrapped_coroutine(*args, **kwargs):
+    def wrapped_coroutine(*args: Any, **kwargs: Any):
         return coroutine(*args, **kwargs)
 
     callbacks = {
@@ -310,13 +440,17 @@ def test_non_synchronous_handlers_are_rejected_at_registration(kind):
         (DeviceError, 123),
     ],
 )
-def test_handles_rejects_invalid_exception_types(exception_types):
+def test_handles_rejects_invalid_exception_types(
+    exception_types: tuple[object, ...],
+):
     with pytest.raises(TypeError):
+        # Deliberately invalid input.
+        # pyrefly: ignore[bad-argument-type]
         handles(*exception_types)
 
 
 @pytest.mark.parametrize('target', [None, 42, property(lambda self: None)])
-def test_handles_rejects_non_methods(target):
+def test_handles_rejects_non_methods(target: object):
     with pytest.raises(TypeError, match='expects a method'):
         handles(DeviceError)(target)
 
@@ -344,7 +478,12 @@ def test_constructor_failure_preserves_registry_and_original_error():
 def test_class_registration_can_override_builtin_and_be_overridden_directly():
     class Handlers:
         @handles(RouteNotFound)
-        def missing(self, exc, context, command):
+        def missing(
+            self,
+            exc: Exception,
+            context: Context,
+            command: Command | None,
+        ):
             return ScpiError(-200, 'class')
 
     registry = ExceptionHandler()
@@ -364,7 +503,12 @@ def test_class_registration_can_override_builtin_and_be_overridden_directly():
 def test_class_return_value_is_still_checked_at_resolution():
     class Handlers:
         @handles(DeviceError)
-        def bad(self, exc, context, command):
+        def bad(
+            self,
+            exc: Exception,
+            context: Context,
+            command: Command | None,
+        ):
             return 'not a ScpiError'
 
     registry = ExceptionHandler()
@@ -374,7 +518,9 @@ def test_class_return_value_is_still_checked_at_resolution():
 
 
 @pytest.mark.asyncio
-async def test_public_server_registry_is_used_by_dispatcher(server_factory):
+async def test_public_server_registry_is_used_by_dispatcher(
+    server_factory: type[Server],
+):
     server = server_factory('127.0.0.1', 0)
     instance = server.exception_handler.include_class(
         UserHandlers,
@@ -383,7 +529,7 @@ async def test_public_server_registry_is_used_by_dispatcher(server_factory):
     assert server.exception_handler is server.exception_handler
     router = Router()
 
-    def fail(context):
+    def fail(context: Context):
         raise DeviceError('device failed')
 
     router.add_route('USER?', fail)
@@ -399,8 +545,8 @@ async def test_public_server_registry_is_used_by_dispatcher(server_factory):
 
 @pytest.mark.asyncio
 async def test_class_handler_error_reaches_queue_and_srs(
-    server_factory,
-    streams,
+    server_factory: type[Server],
+    streams: tuple[MagicMock, MagicMock],
 ):
     server = server_factory('127.0.0.1', 0, shared_context=True)
     server.exception_handler.include_class(UserHandlers)
@@ -410,7 +556,7 @@ async def test_class_handler_error_reaches_queue_and_srs(
     context.status.service_request_enable = 32
     router = Router()
 
-    def fail(context):
+    def fail(context: Context):
         raise DeviceError('failed')
 
     router.add_route('USER?', fail)

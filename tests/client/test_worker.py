@@ -1,4 +1,5 @@
 import asyncio
+from unittest.mock import MagicMock
 
 import pytest
 import pyvisa
@@ -10,17 +11,24 @@ from scpipy.client.worker import Worker
 pytestmark = pytest.mark.asyncio
 
 
-async def test_worker_serializes_concurrent_operations(instrument):
-    calls = []
-    instrument.write.side_effect = lambda command: (
-        calls.append(('write', command)) or 4
-    )
-    instrument.query.side_effect = lambda command: (
-        calls.append(('query', command)) or '42'
-    )
-    instrument.read.side_effect = lambda: (
-        calls.append(('read', None)) or 'data'
-    )
+async def test_worker_serializes_concurrent_operations(instrument: MagicMock):
+    calls: list[tuple[str, str | None]] = []
+
+    def write(command: str) -> int:
+        calls.append(('write', command))
+        return 4
+
+    def query(command: str) -> str:
+        calls.append(('query', command))
+        return '42'
+
+    def read() -> str:
+        calls.append(('read', None))
+        return 'data'
+
+    instrument.write.side_effect = write
+    instrument.query.side_effect = query
+    instrument.read.side_effect = read
     worker = Worker(instrument, queue_size=1)
     worker.start()
     original_task = worker._task
@@ -49,9 +57,9 @@ async def test_worker_serializes_concurrent_operations(instrument):
     [('write', ('*CLS',)), ('read', ()), ('query', ('*OPC?',))],
 )
 async def test_worker_rejects_operations_before_start_and_after_close(
-    instrument,
-    method,
-    args,
+    instrument: MagicMock,
+    method: str,
+    args: tuple[str, ...],
 ):
     worker = Worker(instrument)
     with pytest.raises(ClientConnectionError, match='not started'):
@@ -62,18 +70,21 @@ async def test_worker_rejects_operations_before_start_and_after_close(
         await getattr(worker, method)(*args)
 
 
-async def test_worker_rejects_submissions_during_close(instrument):
+async def test_worker_rejects_submissions_during_close(
+    instrument: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+):
     worker = Worker(instrument)
     worker.start()
     entered, release = asyncio.Event(), asyncio.Event()
     original = worker._execute_item
 
-    async def execute(item):
+    async def execute(item: QueueItem):
         entered.set()
         await release.wait()
         return await original(item)
 
-    worker._execute_item = execute
+    monkeypatch.setattr(worker, '_execute_item', execute)
     operation = asyncio.create_task(worker.read())
     await asyncio.wait_for(entered.wait(), 2)
     closing = asyncio.create_task(worker.close())
@@ -92,7 +103,10 @@ async def test_worker_rejects_submissions_during_close(instrument):
     'error',
     [RuntimeError('io failed'), pyvisa.errors.VisaIOError(-1073807339)],
 )
-async def test_operation_error_does_not_kill_worker(instrument, error):
+async def test_operation_error_does_not_kill_worker(
+    instrument: MagicMock,
+    error: Exception,
+):
     instrument.query.side_effect = [error, 'ok']
     worker = Worker(instrument)
     worker.start()
@@ -105,17 +119,20 @@ async def test_operation_error_does_not_kill_worker(instrument, error):
         await asyncio.wait_for(worker.close(), 2)
 
 
-async def test_cancelled_queued_request_does_not_kill_worker(instrument):
+async def test_cancelled_queued_request_does_not_kill_worker(
+    instrument: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+):
     worker = Worker(instrument)
     worker.start()
     entered, release = asyncio.Event(), asyncio.Event()
 
-    async def execute(item):
+    async def execute(item: QueueItem):
         entered.set()
         await release.wait()
         return 'done'
 
-    worker._execute_item = execute
+    monkeypatch.setattr(worker, '_execute_item', execute)
     first = asyncio.create_task(worker.query('FIRST?'))
     await asyncio.wait_for(entered.wait(), 2)
     second = asyncio.create_task(worker.query('SECOND?'))
@@ -132,7 +149,10 @@ async def test_cancelled_queued_request_does_not_kill_worker(instrument):
     'operation',
     [OperationType.WRITE, OperationType.QUERY],
 )
-async def test_missing_command_is_rejected(instrument, operation):
+async def test_missing_command_is_rejected(
+    instrument: MagicMock,
+    operation: OperationType,
+):
     worker = Worker(instrument)
     future = asyncio.get_running_loop().create_future()
     with pytest.raises(ValueError, match='requires command'):
@@ -141,7 +161,7 @@ async def test_missing_command_is_rejected(instrument, operation):
     instrument.query.assert_not_called()
 
 
-async def test_unsupported_operation_is_rejected(instrument):
+async def test_unsupported_operation_is_rejected(instrument: MagicMock):
     item = QueueItem(
         OperationType.CLOSE,
         None,
@@ -151,23 +171,28 @@ async def test_unsupported_operation_is_rejected(instrument):
         await Worker(instrument)._execute_item(item)
 
 
-async def test_pending_operations_fail_when_worker_is_cancelled(instrument):
+async def test_pending_operations_fail_when_worker_is_cancelled(
+    instrument: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+):
     worker = Worker(instrument)
     entered = asyncio.Event()
 
-    async def execute(item):
+    async def execute(item: QueueItem):
         entered.set()
         await asyncio.Event().wait()
 
-    worker._execute_item = execute
+    monkeypatch.setattr(worker, '_execute_item', execute)
     worker.start()
     active = asyncio.create_task(worker.read())
     await asyncio.wait_for(entered.wait(), 2)
     pending = asyncio.create_task(worker.query('*OPC?'))
     await asyncio.sleep(0)
+    task = worker._task
+    assert task is not None
     try:
-        worker._task.cancel()
-        await asyncio.gather(worker._task, return_exceptions=True)
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
         with pytest.raises(ClientStopped):
             await asyncio.wait_for(pending, 2)
         await asyncio.wait_for(worker._queue.join(), 2)

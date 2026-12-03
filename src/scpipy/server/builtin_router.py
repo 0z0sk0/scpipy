@@ -3,6 +3,7 @@ from decimal import ROUND_HALF_EVEN, Decimal, InvalidOperation
 
 from scpipy.server.context import Context
 from scpipy.server.routing import Router
+from scpipy.server.status.register import StatusRegister
 from scpipy.shared.errors import DefaultScpiErrors, ScpiException
 
 builtin_router = Router()
@@ -44,7 +45,7 @@ def _register_value(raw: str, maximum: int) -> int:
 
 
 @builtin_router.register('*CLS')
-def clear_errors(context: Context):
+def clear_errors(context: Context) -> None:
     context.clear_status()
 
 
@@ -54,7 +55,7 @@ def system_error(context: Context) -> str:
 
 
 @builtin_router.register('*ESE <value>')
-def set_event_enable(context: Context, value: str):
+def set_event_enable(context: Context, value: str) -> None:
     context.status.event_enable = _register_value(value, 255)
 
 
@@ -69,7 +70,7 @@ def event_status(context: Context) -> int:
 
 
 @builtin_router.register('*SRE <value>')
-def set_service_request_enable(context: Context, value: str):
+def set_service_request_enable(context: Context, value: str) -> None:
     context.status.service_request_enable = _register_value(value, 255)
 
 
@@ -84,12 +85,12 @@ def status_byte(context: Context) -> int:
 
 
 @builtin_router.register('STATus:PRESet')
-def preset_status(context: Context):
+def preset_status(context: Context) -> None:
     context.status.preset()
 
 
 @builtin_router.register('*OPC')
-def operation_complete(context: Context):
+def operation_complete(context: Context) -> None:
     context.status.request_operation_complete()
 
 
@@ -100,27 +101,32 @@ async def operation_complete_query(context: Context) -> int | None:
 
 
 @builtin_router.register('*WAI')
-async def wait_for_operations(context: Context):
+async def wait_for_operations(context: Context) -> None:
     await context.status.wait_for_operations()
 
 
-def _register_status_group(prefix: str, attribute: str):
+def _register_status_group(prefix: str, attribute: str) -> None:
+    def group(context: Context) -> StatusRegister:
+        register: StatusRegister = getattr(context.status, attribute)
+        return register
+
     def read_event(context: Context) -> int:
-        return getattr(context.status, attribute).read_event()
+        return group(context).read_event()
 
     def read_condition(context: Context) -> int:
-        return getattr(context.status, attribute).condition
+        return group(context).condition
 
     builtin_router.add_route(prefix + '[:EVENt]?', read_event)
     builtin_router.add_route(prefix + ':CONDition?', read_condition)
 
-    def register_mask(suffix: str, field: str):
+    def register_mask(suffix: str, field: str) -> None:
         def read_mask(context: Context) -> int:
-            return getattr(getattr(context.status, attribute), field)
+            mask: int = getattr(group(context), field)
+            return mask
 
-        def write_mask(context: Context, value: str):
+        def write_mask(context: Context, value: str) -> None:
             parsed = _register_value(value, 65535)
-            setattr(getattr(context.status, attribute), field, parsed)
+            setattr(group(context), field, parsed)
 
         builtin_router.add_route(prefix + suffix + '?', read_mask)
         builtin_router.add_route(prefix + suffix + ' <value>', write_mask)

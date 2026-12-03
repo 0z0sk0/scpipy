@@ -6,10 +6,11 @@ from scpipy.server.exceptions import (
     UnexpectedKeywordArgsError,
 )
 from scpipy.server.route_handler import RouteHandler
+from scpipy.shared.ast import Command
 
 
-def test_validate_call_with_variadic_values(variadic_pattern):
-    def handler(context, channel: int, some: int, *values):
+def test_validate_call_with_variadic_values(variadic_pattern: Command):
+    def handler(context: object, channel: str, some: str, *values: str):
         return channel, some, values
 
     route_handler = RouteHandler(handler=handler, pattern=variadic_pattern)
@@ -25,8 +26,8 @@ def test_validate_call_with_variadic_values(variadic_pattern):
     assert bound.kwargs == {}
 
 
-def test_validate_call_raises_on_missing_context(variadic_pattern):
-    def handler(context, channel: int, some: int, *values):
+def test_validate_call_raises_on_missing_context(variadic_pattern: Command):
+    def handler(context: object, channel: str, some: str, *values: str):
         return channel, some, values
 
     route_handler = RouteHandler(handler=handler, pattern=variadic_pattern)
@@ -43,9 +44,9 @@ def test_validate_call_raises_on_missing_context(variadic_pattern):
 
 
 def test_validate_call_raises_on_missing_required_positional_arg(
-    simple_pattern,
+    simple_pattern: Command,
 ):
-    def handler(context, channel: int, some: int):
+    def handler(context: object, channel: str, some: str):
         return channel, some
 
     route_handler = RouteHandler(handler=handler, pattern=simple_pattern)
@@ -61,8 +62,10 @@ def test_validate_call_raises_on_missing_required_positional_arg(
         )
 
 
-def test_validate_call_raises_on_unexpected_keyword_arg(simple_pattern):
-    def handler(context, channel: int, some: int):
+def test_validate_call_raises_on_unexpected_keyword_arg(
+    simple_pattern: Command,
+):
+    def handler(context: object, channel: str, some: str):
         return channel, some
 
     route_handler = RouteHandler(handler=handler, pattern=simple_pattern)

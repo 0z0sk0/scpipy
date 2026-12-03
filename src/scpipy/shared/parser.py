@@ -14,8 +14,8 @@ _NODE_TOKEN_RE = re.compile(
 
 
 def _split_quoted(text: str, separator: str) -> list[str]:
-    parts = []
-    quote = None
+    parts: list[str] = []
+    quote: str | None = None
     start = 0
     pos = 0
 
@@ -64,8 +64,8 @@ class Parser:
         :raises ParseError: If the command line is empty or contains invalid
             SCPI syntax.
         """
-        result = []
-        scope_nodes = []
+        result: list[Command] = []
+        scope_nodes: list[Node] = []
 
         for command in self._split_block(line):
             parsed = self._parse_command(command, scope_nodes)
@@ -87,8 +87,8 @@ class Parser:
         if rooted and not common:
             command = command[1:]
 
-        header, args = self._split_node_and_args(command)
-        args = self._build_args(args)
+        header, raw_args = self._split_node_and_args(command)
+        args = self._build_args(raw_args)
 
         query = header.endswith('?')
         if query:
@@ -213,8 +213,12 @@ class Parser:
 
     @classmethod
     def _build_node(cls, token: str, optional: bool) -> Node:
-        keyword, arg, is_pattern = cls._split_node(token)
-        arg = cls._build_arg(arg, is_pattern) if arg is not None else None
+        keyword, raw_arg, is_pattern = cls._split_node(token)
+        arg = (
+            cls._build_arg(raw_arg, is_pattern)
+            if raw_arg is not None
+            else None
+        )
 
         return Node(
             short=(

@@ -8,7 +8,7 @@ from scpipy.server.routing import Router
 
 
 @pytest.fixture
-def server_factory(monkeypatch):
+def server_factory(monkeypatch: pytest.MonkeyPatch):
     module = importlib.import_module('scpipy.server.server')
     router = Router()
     router.include_router(builtin_router)

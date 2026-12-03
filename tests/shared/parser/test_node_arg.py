@@ -1,4 +1,7 @@
-def test_parser_single_node_with_numeric_node_arg(parser):
+from scpipy.shared.parser import Parser
+
+
+def test_parser_single_node_with_numeric_node_arg(parser: Parser):
     parsed_command = parser.parse('SOURce1')[0]
 
     assert len(parsed_command.nodes) == 1
@@ -11,7 +14,7 @@ def test_parser_single_node_with_numeric_node_arg(parser):
     assert node.arg.value == '1'
 
 
-def test_parser_rooted_command_with_numeric_node_arg(parser):
+def test_parser_rooted_command_with_numeric_node_arg(parser: Parser):
     parsed_command = parser.parse(':SOURce1:POWer')[0]
 
     assert parsed_command.root_node is True
@@ -31,7 +34,7 @@ def test_parser_rooted_command_with_numeric_node_arg(parser):
     assert not child_node.arg
 
 
-def test_parser_optional_node_with_numeric_node_arg(parser):
+def test_parser_optional_node_with_numeric_node_arg(parser: Parser):
     parsed_command = parser.parse('[:SOURce]:POWer')[0]
 
     assert len(parsed_command.nodes) == 2
@@ -49,7 +52,7 @@ def test_parser_optional_node_with_numeric_node_arg(parser):
     assert not child_node.arg
 
 
-def test_parser_query_with_numeric_node_arg(parser):
+def test_parser_query_with_numeric_node_arg(parser: Parser):
     parsed_command = parser.parse('SOURce1:POWer?')[0]
 
     assert parsed_command.query is True

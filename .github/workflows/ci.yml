@@ -1,0 +1,261 @@
+name: CI
+
+# Stages run sequentially: check -> tests -> docs -> publish.
+#
+#   pull_request:      check, tests (Python 3.10 / Ubuntu), docs (if docs/ changed)
+#   release tag push:  check, tests (Python 3.10-3.15 x Ubuntu/Windows/macOS),
+#                      docs, publish (PyPI -> GitHub Release)
+#
+# The wheel/sdist is built once in `check: package`, tested in `tests`,
+# and the very same files are published.
+
+on:
+  pull_request:
+  push:
+    tags: ["[0-9]+.[0-9]+.[0-9]+"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  # Never cancel a release run halfway through publishing.
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+jobs:
+  # ================================================================ check
+  lint:
+    name: "check: linter"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - run: pip install .[lint]
+      - run: ruff check --output-format=github .
+
+  format:
+    name: "check: formatter"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - run: pip install .[lint]
+      - run: ruff format --check --diff .
+
+  package:
+    name: "check: package"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # needed to check that the tag is on main
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Verify release tag
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(grep -oP "^version = '\K[^']+" pyproject.toml)
+          if [ "$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match pyproject.toml version $version"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::Tag $GITHUB_REF_NAME points to a commit that is not on main"
+            exit 1
+          fi
+
+      - name: Build distributions
+        run: |
+          python -m pip install --upgrade build twine
+          python -m build
+
+      - name: Check distributions
+        run: twine check --strict dist/*
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dists
+          path: dist/
+          if-no-files-found: error
+
+  # ================================================================ tests
+  tests:
+    name: "tests: Python ${{ matrix.python-version }} (${{ matrix.os }})"
+    needs: [lint, format, package]
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # PR: 3.10 on Ubuntu only. Release tag: all versions on all OSes.
+        os: >-
+          ${{ fromJSON(github.ref_type == 'tag'
+              && '["ubuntu-latest", "windows-latest", "macos-latest"]'
+              || '["ubuntu-latest"]') }}
+        python-version: >-
+          ${{ fromJSON(github.ref_type == 'tag'
+              && '["3.10", "3.11", "3.12", "3.13", "3.14", "3.15"]'
+              || '["3.10"]') }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          allow-prereleases: true
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - uses: actions/download-artifact@v4
+        with:
+          name: dists
+          path: dist/
+
+      # Install the built wheel (not the source tree) to catch packaging bugs.
+      - name: Install wheel
+        run: |
+          python -m pip install --upgrade pip
+          pip install "$(ls dist/*.whl)[test]"
+          python -c "import scpipy, sys, pathlib; p = pathlib.Path(scpipy.__file__); print(p); sys.exit('site-packages' not in p.parts)"
+
+      - name: Run tests
+        run: pytest -v
+
+  min-deps:
+    name: "tests: minimum dependencies"
+    needs: [lint, format, package]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - uses: actions/download-artifact@v4
+        with:
+          name: dists
+          path: dist/
+      - name: Install wheel with lowest supported pyvisa
+        run: |
+          min=$(grep -oP "'pyvisa>=\K[0-9.]+" pyproject.toml)
+          echo "Testing with pyvisa==$min"
+          python -m pip install --upgrade pip
+          pip install "$(ls dist/*.whl)[test]" "pyvisa==$min"
+      - name: Run tests
+        run: pytest -v
+
+  coverage:
+    name: "tests: coverage"
+    needs: [lint, format, package]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install project
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e .[test]
+      - name: Run tests with coverage
+        run: pytest --cov --cov-report=term
+      - name: Coverage summary
+        run: coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
+
+  # ================================================================= docs
+  changes:
+    name: "docs: detect changes"
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      docs: ${{ steps.filter.outputs.docs }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            docs:
+              - 'docs/**'
+
+  docs:
+    name: "docs: generate"
+    needs: [tests, min-deps, coverage, changes]
+    # always(): `changes` is skipped on tags, which would otherwise skip docs.
+    if: >-
+      always()
+      && needs.tests.result == 'success'
+      && needs.min-deps.result == 'success'
+      && needs.coverage.result == 'success'
+      && (github.ref_type == 'tag' || needs.changes.outputs.docs == 'true')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          # Same as .readthedocs.yaml; conf.py needs tomllib (3.11+).
+          python-version: "3.13"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r docs/requirements.txt
+          pip install .
+      - name: Build documentation
+        run: sphinx-build docs/source docs_output -W -b html
+
+  # ============================================================== publish
+  pypi:
+    name: "publish: PyPI"
+    needs: [docs]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write  # trusted publishing
+    environment:
+      name: pypi
+      url: https://pypi.org/p/scpipy
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dists
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/
+
+  github-release:
+    name: "publish: GitHub Release"
+    needs: [pypi]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dists
+          path: dist/
+      - name: Create or update release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            # Release was created by hand in the UI: just attach the files.
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --title "$TAG" --generate-notes --verify-tag
+          fi

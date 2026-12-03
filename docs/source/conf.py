@@ -1,6 +1,7 @@
 import sys
-import tomllib
 from pathlib import Path
+
+import tomllib
 
 DOC = Path(__file__).resolve().parents[1]
 ROOT = DOC.parent

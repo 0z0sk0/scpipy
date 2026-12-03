@@ -1,5 +1,7 @@
 import asyncio
 import contextlib
+from types import TracebackType
+from typing import cast
 
 import pyvisa
 
@@ -19,7 +21,8 @@ class Client:
     :type resource: str
     :param backend: Optional PyVISA backend specification.
     :type backend: str | None
-    :param open_timeout: Timeout for opening the VISA resource, in milliseconds.
+    :param open_timeout: Timeout for opening the VISA resource,
+        in milliseconds.
     :type open_timeout: int
     :param io_timeout: I/O timeout for instrument operations, in milliseconds.
     :type io_timeout: int
@@ -48,7 +51,7 @@ class Client:
         encoding: str = 'utf-8',
         chunk_size: int = 1024 * 1024,
         queue_size: int = 0,
-    ):
+    ) -> None:
         self._resource = resource
         self._backend = backend
         self._open_timeout = open_timeout
@@ -66,7 +69,7 @@ class Client:
         self._started = False
         self._closed = False
 
-    async def connect(self):
+    async def connect(self) -> None:
         """
         Open the VISA connection and start the background worker.
 
@@ -89,21 +92,27 @@ class Client:
             else:
                 self._rm = await asyncio.to_thread(pyvisa.ResourceManager)
 
-            self._instrument = await asyncio.to_thread(
-                self._rm.open_resource,
-                self._resource,
-                open_timeout=self._open_timeout,
-                resource_pyclass=pyvisa.resources.MessageBasedResource,
+            # resource_pyclass makes pyvisa return this class; its stubs
+            # only promise the Resource base class.
+            instrument = cast(
+                pyvisa.resources.MessageBasedResource,
+                await asyncio.to_thread(
+                    self._rm.open_resource,
+                    self._resource,
+                    open_timeout=self._open_timeout,
+                    resource_pyclass=pyvisa.resources.MessageBasedResource,
+                ),
             )
+            self._instrument = instrument
 
-            self._instrument.timeout = self._io_timeout
-            self._instrument.read_termination = self._read_termination
-            self._instrument.write_termination = self._write_termination
-            self._instrument.chunk_size = self._chunk_size
-            self._instrument.encoding = self._encoding
+            instrument.timeout = self._io_timeout
+            instrument.read_termination = self._read_termination
+            instrument.write_termination = self._write_termination
+            instrument.chunk_size = self._chunk_size
+            instrument.encoding = self._encoding
 
             self._worker = Worker(
-                self._instrument,
+                instrument,
                 queue_size=self._queue_size,
             )
             self._worker.start()
@@ -118,7 +127,7 @@ class Client:
             await self._cleanup_connect_error()
             raise
 
-    async def close(self):
+    async def close(self) -> None:
         """
         Close the client connection and release all associated resources.
 
@@ -154,18 +163,23 @@ class Client:
         await self.connect()
         return self
 
-    async def __aexit__(self, exc_type, exc, tb):
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
         """
         Exit the asynchronous client context.
 
         Closes the client connection and releases all associated resources.
 
         :param exc_type: Exception type raised inside the context, if any.
-        :type exc_type: type | None
+        :type exc_type: type[BaseException] | None
         :param exc: Exception instance raised inside the context, if any.
         :type exc: BaseException | None
         :param tb: Traceback associated with the exception, if any.
-        :type tb: Any
+        :type tb: TracebackType | None
         """
         await self.close()
 
@@ -221,7 +235,7 @@ class Client:
             raise ClientConnectionError('Client is already closed')
         return self._worker
 
-    async def _cleanup_connect_error(self):
+    async def _cleanup_connect_error(self) -> None:
         self._worker = None
         self._instrument = None
 

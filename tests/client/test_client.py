@@ -1,7 +1,8 @@
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 import pyvisa
+import pyvisa.constants
 
 from scpipy.client.client import Client
 from scpipy.client.exceptions import ClientConnectionError
@@ -11,7 +12,7 @@ RESOURCE = 'TCPIP::127.0.0.1::5025::SOCKET'
 
 
 @pytest.fixture
-def visa(monkeypatch, instrument):
+def visa(monkeypatch: pytest.MonkeyPatch, instrument: MagicMock):
     manager = MagicMock()
     manager.open_resource.return_value = instrument
     factory = MagicMock(return_value=manager)
@@ -21,9 +22,9 @@ def visa(monkeypatch, instrument):
 
 @pytest.mark.parametrize('backend', [None, '@py'])
 async def test_connect_configures_resource_and_is_idempotent(
-    visa,
-    instrument,
-    backend,
+    visa: tuple[MagicMock, MagicMock],
+    instrument: MagicMock,
+    backend: str | None,
 ):
     factory, manager = visa
     client = Client(
@@ -53,6 +54,7 @@ async def test_connect_configures_resource_and_is_idempotent(
             instrument.encoding,
             instrument.chunk_size,
         ) == (456, '\r\n', '\r', 'ascii', 2048)
+        assert client._worker is not None
         assert client._worker._queue.maxsize == 2
         assert await client.write('*CLS') == 8
         assert await client.read() == 'response'
@@ -69,12 +71,17 @@ async def test_connect_configures_resource_and_is_idempotent(
     'method,args',
     [('write', ('*CLS',)), ('read', ()), ('query', ('*IDN?',))],
 )
-async def test_operations_require_connection(method, args):
+async def test_operations_require_connection(
+    method: str,
+    args: tuple[str, ...],
+):
     with pytest.raises(ClientConnectionError, match='not connected'):
         await getattr(Client(RESOURCE), method)(*args)
 
 
-async def test_close_before_connect_is_idempotent_and_terminal(visa):
+async def test_close_before_connect_is_idempotent_and_terminal(
+    visa: tuple[MagicMock, MagicMock],
+):
     client = Client(RESOURCE)
     await client.close()
     await client.close()
@@ -83,7 +90,10 @@ async def test_close_before_connect_is_idempotent_and_terminal(visa):
     visa[0].assert_not_called()
 
 
-async def test_context_manager_closes_even_on_body_exception(visa, instrument):
+async def test_context_manager_closes_even_on_body_exception(
+    visa: tuple[MagicMock, MagicMock],
+    instrument: MagicMock,
+):
     client = Client(RESOURCE)
     with pytest.raises(ValueError, match='body'):
         async with client as connected:
@@ -97,8 +107,8 @@ async def test_context_manager_closes_even_on_body_exception(visa, instrument):
 
 @pytest.mark.parametrize('failure_at', ['manager', 'open'])
 async def test_visa_connection_error_is_wrapped_and_cleanup_allows_retry(
-    visa,
-    failure_at,
+    visa: tuple[MagicMock, MagicMock],
+    failure_at: str,
 ):
     factory, manager = visa
     error = pyvisa.errors.VisaIOError(
@@ -121,7 +131,9 @@ async def test_visa_connection_error_is_wrapped_and_cleanup_allows_retry(
     await client.close()
 
 
-async def test_non_visa_open_error_is_preserved_even_if_cleanup_fails(visa):
+async def test_non_visa_open_error_is_preserved_even_if_cleanup_fails(
+    visa: tuple[MagicMock, MagicMock],
+):
     _, manager = visa
     error = RuntimeError('backend failed')
     manager.open_resource.side_effect = error
@@ -134,14 +146,20 @@ async def test_non_visa_open_error_is_preserved_even_if_cleanup_fails(visa):
     assert not client._started
 
 
-async def test_close_clears_client_when_worker_fails(visa):
+async def test_close_clears_client_when_worker_fails(
+    visa: tuple[MagicMock, MagicMock],
+    monkeypatch: pytest.MonkeyPatch,
+):
     client = Client(RESOURCE)
     await client.connect()
     worker = client._worker
+    assert worker is not None
     await worker.close()
-    from unittest.mock import AsyncMock
-
-    worker.close = AsyncMock(side_effect=RuntimeError('worker close'))
+    monkeypatch.setattr(
+        worker,
+        'close',
+        AsyncMock(side_effect=RuntimeError('worker close')),
+    )
     with pytest.raises(RuntimeError, match='worker close'):
         await client.close()
     assert client._closed

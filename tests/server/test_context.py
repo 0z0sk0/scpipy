@@ -40,6 +40,6 @@ def test_error_queue_capacity_is_forwarded():
 
 
 @pytest.mark.parametrize('size', [0, -1])
-def test_context_rejects_invalid_error_queue_size(size):
+def test_context_rejects_invalid_error_queue_size(size: int):
     with pytest.raises(ValueError, match='max_size'):
         Context(error_queue_size=size)

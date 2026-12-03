@@ -4,8 +4,10 @@ parser = Parser()
 
 # [Command(
 #    nodes=[
-#        Node(short='CALC', full='CALCulate', arg=Argument(value='1'), optional=False),
-#        Node(short='TRAC', full='TRACe', arg=Argument(value='3'), optional=False),
+#        Node(short='CALC', full='CALCulate', arg=Argument(value='1'),
+#             optional=False),
+#        Node(short='TRAC', full='TRACe', arg=Argument(value='3'),
+#             optional=False),
 #        Node(short='PAR', full='PARameter', arg=None, optional=False),
 #        Node(short='DEF', full='DEFine', arg=None, optional=False)
 #    ],

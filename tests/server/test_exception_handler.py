@@ -9,6 +9,7 @@ from scpipy.server.exceptions import (
     UnexpectedKeywordArgsError,
     UnexpectedPositionalArgsError,
 )
+from scpipy.shared.ast import Command
 from scpipy.shared.errors import DefaultScpiErrors, ScpiError, ScpiException
 from scpipy.shared.parser import Parser
 
@@ -29,7 +30,7 @@ from scpipy.shared.parser import Parser
         ),
     ],
 )
-def test_default_mapping(exception, expected):
+def test_default_mapping(exception: Exception, expected: DefaultScpiErrors):
     assert (
         ExceptionHandler().resolve(exception, Context(), None)
         == expected.value
@@ -58,14 +59,14 @@ def test_handlers_support_decorator_direct_registration_and_mro():
     seen = []
 
     @handlers.add_exception_handler(Exception)
-    def base(exc, ctx, cmd):
+    def base(exc: Exception, ctx: Context, cmd: Command | None):
         seen.append((exc, ctx, cmd))
         return ScpiError(-200, 'base')
 
     class SpecificError(ValueError):
         pass
 
-    def specific(exc, ctx, cmd):
+    def specific(exc: Exception, ctx: Context, cmd: Command | None):
         return ScpiError(-201, 'specific')
 
     assert handlers.add_exception_handler(ValueError, specific) is specific
@@ -87,9 +88,18 @@ def test_handler_can_override_builtin_mapping():
 
 
 @pytest.mark.parametrize('result', [None, 'error', -102])
-def test_handler_must_return_scpi_error(result):
+def test_handler_must_return_scpi_error(result: object):
+    def handler(
+        exc: Exception,
+        ctx: Context,
+        cmd: Command | None,
+    ) -> object:
+        return result
+
     handlers = ExceptionHandler()
-    handlers.add_exception_handler(ValueError, lambda *args: result)
+    # Deliberately returns something other than ScpiError.
+    # pyrefly: ignore[no-matching-overload]
+    handlers.add_exception_handler(ValueError, handler)
     with pytest.raises(TypeError, match='must return ScpiError'):
         handlers.resolve(ValueError(), Context(), None)
 
@@ -98,7 +108,7 @@ def test_handler_exception_is_not_silenced():
     handlers = ExceptionHandler()
     error = RuntimeError('handler failed')
 
-    def handler(*args):
+    def handler(*args: object):
         raise error
 
     handlers.add_exception_handler(ValueError, handler)

@@ -34,9 +34,9 @@ class QueueItem:
         operations without a payload.
     :type value: str | None
     :param future: Future used to deliver the operation result or exception.
-    :type future: asyncio.Future
+    :type future: asyncio.Future[int | str | None]
     """
 
     type: OperationType
     value: str | None
-    future: asyncio.Future
+    future: asyncio.Future[int | str | None]

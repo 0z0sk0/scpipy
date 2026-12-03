@@ -19,7 +19,7 @@ async def test_lifespan_merges_state_and_exits_once():
     target = object()
 
     @asynccontextmanager
-    async def lifespan(actual):
+    async def lifespan(actual: object):
         assert actual is target
         events.append('startup')
         yield {'instrument': 'fake'}
@@ -38,9 +38,9 @@ async def test_lifespan_merges_state_and_exits_once():
 
 
 @pytest.mark.parametrize('state', [None, 123, ['not', 'a', 'dict']])
-async def test_non_dictionary_yield_does_not_modify_state(state):
+async def test_non_dictionary_yield_does_not_modify_state(state: object):
     @asynccontextmanager
-    async def lifespan(target):
+    async def lifespan(target: object):
         yield state
 
     manager = LifespanManager(lifespan)
@@ -51,7 +51,7 @@ async def test_non_dictionary_yield_does_not_modify_state(state):
 
 async def test_shutdown_failure_still_clears_context_and_state():
     @asynccontextmanager
-    async def lifespan(target):
+    async def lifespan(target: object):
         yield {'ready': True}
         raise RuntimeError('shutdown')
 
@@ -65,7 +65,7 @@ async def test_shutdown_failure_still_clears_context_and_state():
 
 async def test_startup_error_is_preserved():
     @asynccontextmanager
-    async def lifespan(target):
+    async def lifespan(target: object):
         raise ValueError('startup')
         yield
 

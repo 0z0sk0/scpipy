@@ -76,9 +76,9 @@ def test_preset_preserves_events_and_conditions():
     [(0, 0), (32767, 32767), (32768, 0), (65535, 32767)],
 )
 def test_masks_accept_unsigned_16_bits_but_bit_15_is_always_zero(
-    field,
-    value,
-    expected,
+    field: str,
+    value: int,
+    expected: int,
 ):
     register = StatusRegister()
     setattr(register, field, value)
@@ -90,14 +90,19 @@ def test_masks_accept_unsigned_16_bits_but_bit_15_is_always_zero(
     ['enable', 'positive_transition', 'negative_transition'],
 )
 @pytest.mark.parametrize('value', [-1, 65536, 1.2, '1'])
-def test_python_mask_setters_reject_invalid_values(field, value):
+def test_python_mask_setters_reject_invalid_values(
+    field: str,
+    value: int | float | str,
+):
     with pytest.raises(ValueError):
         setattr(StatusRegister(), field, value)
 
 
 @pytest.mark.parametrize('value', [-1, 32768, 1.2])
-def test_conditions_reject_invalid_values(value):
+def test_conditions_reject_invalid_values(value: int | float):
     with pytest.raises(ValueError):
+        # Deliberately invalid input.
+        # pyrefly: ignore[bad-argument-type]
         StatusRegister().set_condition(value)
 
 

@@ -1,23 +1,27 @@
 import asyncio
 from contextlib import asynccontextmanager
+from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 
+from scpipy.server.context import Context
 from scpipy.server.routing import Router
+from scpipy.server.server import Server
 from scpipy.server.status.models import OperationStatus
 
 pytestmark = pytest.mark.asyncio
 
 
 async def test_tcp_error_esr_stb_and_clear_sequence(
-    server_factory,
-    monkeypatch,
+    server_factory: type[Server],
+    monkeypatch: pytest.MonkeyPatch,
 ):
     server = server_factory('127.0.0.1', 0)
     ready = asyncio.Event()
     original = asyncio.start_server
 
-    async def start(*args, **kwargs):
+    async def start(*args: Any, **kwargs: Any):
         result = await original(*args, **kwargs)
         ready.set()
         return result
@@ -27,10 +31,11 @@ async def test_tcp_error_esr_stb_and_clear_sequence(
     writer = None
     try:
         await asyncio.wait_for(ready.wait(), 5)
+        assert server._server is not None
         port = server._server.sockets[0].getsockname()[1]
         reader, writer = await asyncio.open_connection('127.0.0.1', port)
 
-        async def query(command):
+        async def query(command: bytes):
             writer.write(command + b'\n')
             await writer.drain()
             return await asyncio.wait_for(reader.readline(), 5)
@@ -57,8 +62,8 @@ async def test_tcp_error_esr_stb_and_clear_sequence(
 
 
 async def test_mav_covers_write_and_drain_and_clears_on_transport_failure(
-    server_factory,
-    streams,
+    server_factory: type[Server],
+    streams: tuple[MagicMock, MagicMock],
 ):
     server = server_factory('127.0.0.1', 0, shared_context=True)
     context = server._get_context()
@@ -78,7 +83,7 @@ async def test_mav_covers_write_and_drain_and_clears_on_transport_failure(
 
 
 async def test_shared_and_isolated_contexts_have_matching_status_ownership(
-    server_factory,
+    server_factory: type[Server],
 ):
     shared = server_factory('127.0.0.1', 0, shared_context=True)
     first, second = shared._get_context(), shared._get_context()
@@ -93,10 +98,10 @@ async def test_shared_and_isolated_contexts_have_matching_status_ownership(
 
 
 async def test_empty_application_state_is_shared_after_lifespan_startup(
-    server_factory,
+    server_factory: type[Server],
 ):
     @asynccontextmanager
-    async def lifespan(server):
+    async def lifespan(server: Server):
         yield {'instrument': 'fake'}
 
     server = server_factory(
@@ -113,18 +118,24 @@ async def test_empty_application_state_is_shared_after_lifespan_startup(
         await server._lifespan_manager.shutdown()
 
 
-async def test_servers_do_not_leak_routes_into_each_other(server_factory):
+async def test_servers_do_not_leak_routes_into_each_other(
+    server_factory: type[Server],
+):
     first = server_factory('127.0.0.1', 0)
     second = server_factory('127.0.0.1', 0)
+
+    def user_query(context: Context) -> int:
+        return 1
+
     router = Router()
-    router.add_route('USER?', lambda context: 1)
+    router.add_route('USER?', user_query)
     first.include_router(router)
     assert 'USER?' not in second._router.routes
 
 
 async def test_background_measurement_handler_registers_work_before_opc(
-    server_factory,
-    streams,
+    server_factory: type[Server],
+    streams: tuple[MagicMock, MagicMock],
 ):
     server = server_factory('127.0.0.1', 0, shared_context=True)
     release = asyncio.Event()
@@ -144,7 +155,7 @@ async def test_background_measurement_handler_registers_work_before_opc(
                 False,
             )
 
-    def initiate(context):
+    def initiate(context: Context):
         tasks.append(context.status.start_operation(measurement()))
 
     router = Router()

@@ -11,7 +11,7 @@ from scpipy.shared.parser import Parser
 
 
 def test_positional_only_value_is_forwarded():
-    def handler(context, value, /):
+    def handler(context: object, value: str, /):
         return context, value
 
     route = RouteHandler(handler, Parser().parse('VOLTage <value>')[0])
@@ -22,14 +22,20 @@ def test_positional_only_value_is_forwarded():
 
 
 def test_extra_positional_arguments_are_rejected():
-    route = RouteHandler(lambda context: None, Parser().parse('*CLS')[0])
+    def clear(context: Context) -> None:
+        return None
+
+    route = RouteHandler(clear, Parser().parse('*CLS')[0])
     with pytest.raises(UnexpectedPositionalArgsError):
         route.invoke(Context(), 'unexpected')
 
 
 def test_variadic_keyword_bindings_are_preserved():
+    def bindings(context: Context, **kwargs: str) -> dict[str, str]:
+        return kwargs
+
     route = RouteHandler(
-        lambda context, **kwargs: kwargs,
+        bindings,
         Parser().parse('SOURce<channel>:POWer<port>')[0],
     )
     assert route.invoke(Context(), channel='2', port='3') == {

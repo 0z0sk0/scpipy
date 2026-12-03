@@ -1,6 +1,9 @@
+from collections.abc import Callable
+
 import pytest
 
 from scpipy.server.route_handler import RouteHandler
+from scpipy.shared.ast import Command
 
 
 class Context:
@@ -14,14 +17,20 @@ def context():
 
 @pytest.fixture
 def handler():
-    def _handler(context, value, *, channel=1, some=7):
+    def _handler(
+        context: Context,
+        value: str,
+        *,
+        channel: int | str | None = 1,
+        some: int | str | None = 7,
+    ):
         return context, value, channel, some
 
     return _handler
 
 
 @pytest.fixture
-def route(defaults_pattern, handler):
+def route(defaults_pattern: Command, handler: Callable[..., object]):
     return RouteHandler(handler=handler, pattern=defaults_pattern)
 
 
@@ -37,7 +46,12 @@ def route(defaults_pattern, handler):
         ),
     ],
 )
-def test_validate_call_applies_node_defaults(context, route, kwargs, expected):
+def test_validate_call_applies_node_defaults(
+    context: Context,
+    route: RouteHandler,
+    kwargs: dict[str, str],
+    expected: dict[str, object],
+):
     bound = route.validate_call(context=context, args=('10',), kwargs=kwargs)
 
     assert bound.arguments['context'] is context
@@ -56,12 +70,18 @@ def test_validate_call_applies_node_defaults(context, route, kwargs, expected):
     ],
 )
 def test_invoke_uses_default_node_values(
-    context,
-    defaults_pattern,
-    kwargs,
-    expected,
+    context: Context,
+    defaults_pattern: Command,
+    kwargs: dict[str, str],
+    expected: str,
 ):
-    def _handler(context, value, *, channel=1, some=7):
+    def _handler(
+        context: Context,
+        value: str,
+        *,
+        channel: int | str | None = 1,
+        some: int | str | None = 7,
+    ):
         return f'{channel},{some},{value}'
 
     route = RouteHandler(handler=_handler, pattern=defaults_pattern)
@@ -70,10 +90,16 @@ def test_invoke_uses_default_node_values(
 
 
 def test_default_node_values_work_with_keyword_only_params(
-    context,
-    defaults_pattern,
+    context: Context,
+    defaults_pattern: Command,
 ):
-    def _handler(context, value, *, channel=11, some=22):
+    def _handler(
+        context: Context,
+        value: str,
+        *,
+        channel: int | str | None = 11,
+        some: int | str | None = 22,
+    ):
         return f'{channel},{some},{value}'
 
     route = RouteHandler(handler=_handler, pattern=defaults_pattern)
@@ -81,8 +107,17 @@ def test_default_node_values_work_with_keyword_only_params(
     assert route.invoke(context, '5') == '11,22,5'
 
 
-def test_explicit_node_value_overrides_default(context, defaults_pattern):
-    def _handler(context, value, *, channel=11, some=22):
+def test_explicit_node_value_overrides_default(
+    context: Context,
+    defaults_pattern: Command,
+):
+    def _handler(
+        context: Context,
+        value: str,
+        *,
+        channel: int | str | None = 11,
+        some: int | str | None = 22,
+    ):
         return f'{channel},{some},{value}'
 
     route = RouteHandler(handler=_handler, pattern=defaults_pattern)
@@ -90,8 +125,17 @@ def test_explicit_node_value_overrides_default(context, defaults_pattern):
     assert route.invoke(context, '5', channel='9') == '9,22,5'
 
 
-def test_explicit_none_does_not_trigger_default(context, defaults_pattern):
-    def _handler(context, value, *, channel=11, some=22):
+def test_explicit_none_does_not_trigger_default(
+    context: Context,
+    defaults_pattern: Command,
+):
+    def _handler(
+        context: Context,
+        value: str,
+        *,
+        channel: int | str | None = 11,
+        some: int | str | None = 22,
+    ):
         return channel, some, value
 
     route = RouteHandler(handler=_handler, pattern=defaults_pattern)
@@ -99,8 +143,17 @@ def test_explicit_none_does_not_trigger_default(context, defaults_pattern):
     assert route.invoke(context, '5', some=None) == (11, None, '5')
 
 
-def test_command_arg_stays_positional(context, defaults_pattern):
-    def _handler(context, value, *, channel=1, some=7):
+def test_command_arg_stays_positional(
+    context: Context,
+    defaults_pattern: Command,
+):
+    def _handler(
+        context: Context,
+        value: str,
+        *,
+        channel: int | str | None = 1,
+        some: int | str | None = 7,
+    ):
         return value, channel, some
 
     route = RouteHandler(handler=_handler, pattern=defaults_pattern)

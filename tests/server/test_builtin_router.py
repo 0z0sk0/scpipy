@@ -12,7 +12,7 @@ pytestmark = pytest.mark.asyncio
     'query',
     ['SYST:ERR?', 'SYSTem:ERRor?', 'system:error:next?'],
 )
-async def test_system_error_pops_one_entry_then_returns_no_error(query):
+async def test_system_error_pops_one_entry_then_returns_no_error(query: str):
     context = Context()
     context.push_error(ScpiError(-102, 'Syntax error'))
     dispatcher = Dispatcher(builtin_router, '\n')
@@ -44,7 +44,10 @@ async def test_cls_clears_queue_without_reply_or_changing_state():
         ('*CLS 1', DefaultScpiErrors.PARAMETER_NOT_ALLOWED),
     ],
 )
-async def test_cls_rejects_query_and_arguments(command, error):
+async def test_cls_rejects_query_and_arguments(
+    command: str,
+    error: DefaultScpiErrors,
+):
     with pytest.raises(ScpiException) as caught:
         await Dispatcher(builtin_router, '\n')._dispatch(
             Context(),

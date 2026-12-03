@@ -1,5 +1,5 @@
 [build-system]
-requires = ['setuptools>=61']
+requires = ['setuptools>=77']
 build-backend = 'setuptools.build_meta'
 
 [project]
@@ -7,19 +7,50 @@ name = 'scpipy'
 description = 'Python SCPI I/O library with built-in client and server.'
 version = '1.5.1'
 readme = "README.md"
-requires-python = ">=3.11"
-license = { file = "LICENSE" }
-dependencies = ['pyvisa']
+requires-python = ">=3.10"
+license = 'MIT'
+license-files = ['LICENSE']
+dependencies = ['pyvisa>=1.11']
+classifiers = [
+    'Development Status :: 5 - Production/Stable',
+    'Intended Audience :: Developers',
+    'Intended Audience :: Science/Research',
+    'Operating System :: OS Independent',
+    'Programming Language :: Python :: 3',
+    'Programming Language :: Python :: 3 :: Only',
+    'Programming Language :: Python :: 3.10',
+    'Programming Language :: Python :: 3.11',
+    'Programming Language :: Python :: 3.12',
+    'Programming Language :: Python :: 3.13',
+    'Programming Language :: Python :: 3.14',
+    'Programming Language :: Python :: 3.15',
+    'Framework :: AsyncIO',
+    'Topic :: Scientific/Engineering',
+    'Topic :: Software Development :: Libraries :: Python Modules',
+    'Topic :: System :: Hardware',
+]
 
 [project.urls]
 homepage      = "https://github.com/0z0sk0/scpipy"
 documentation = "https://scpipy.readthedocs.org/en/latest/"
 repository    = "https://github.com/0z0sk0/scpipy"
+issues        = "https://github.com/0z0sk0/scpipy/issues"
+changelog     = "https://github.com/0z0sk0/scpipy/releases"
 
 [project.optional-dependencies]
 test = [
     'pytest',
-    'pytest-asyncio'
+    'pytest-asyncio',
+    'pytest-cov',
+    'typing_extensions',
+]
+# Keep the ruff pin in sync with .pre-commit-config.yaml
+lint = [
+    'ruff==0.17.6',
+]
+dev = [
+    'scpipy[test,lint]',
+    'pre-commit',
 ]
 
 [tool.setuptools.package-dir]
@@ -27,3 +58,11 @@ test = [
 
 [tool.setuptools.packages.find]
 where = ['src']
+
+[tool.coverage.run]
+source = ['scpipy']
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true

@@ -1,5 +1,7 @@
 import asyncio
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
+from contextlib import AbstractAsyncContextManager
+from typing import Any, overload
 
 from scpipy.server.builtin_router import builtin_router
 from scpipy.server.context import Context
@@ -32,8 +34,8 @@ class Server:
         context. If ``False``, a new context is created per client.
     :type shared_context: bool
     :param lifespan: Optional lifespan handler used for startup and shutdown
-        logic.
-    :type lifespan: Any
+        logic. Called with the server; returns an async context manager.
+    :type lifespan: Callable[[Server], AbstractAsyncContextManager[Any]] | None
     """
 
     def __init__(
@@ -44,15 +46,16 @@ class Server:
         error_queue_size: int = 100,
         shared_context: bool = False,
         *,
-        lifespan=None,
-    ):
+        lifespan: Callable[['Server'], AbstractAsyncContextManager[Any]]
+        | None = None,
+    ) -> None:
         self._host: str = host
         self._port: int = port
 
         self._server: asyncio.Server | None = None
         self._stop_event: asyncio.Event = asyncio.Event()
 
-        self._client_tasks: set[asyncio.Task] = set()
+        self._client_tasks: set[asyncio.Task[Any]] = set()
         self._client_writers: set[asyncio.StreamWriter] = set()
 
         self._router = Router()
@@ -68,21 +71,21 @@ class Server:
 
         self._lifespan_manager = LifespanManager(lifespan)
 
-        self._context = None
+        self._context: Context | None = None
         if shared_context:
             self._context = self._create_context()
 
     @property
-    def state(self) -> dict:
+    def state(self) -> dict[Any, Any]:
         """
         Return the shared lifespan state dictionary.
 
         :return: Mutable state dictionary managed by the lifespan manager.
-        :rtype: dict
+        :rtype: dict[Any, Any]
         """
         return self._lifespan_manager.state
 
-    def include_router(self, routers: Router | Iterable[Router]):
+    def include_router(self, routers: Router | Iterable[Router]) -> None:
         """
         Include one or more routers in the server router.
 
@@ -96,14 +99,28 @@ class Server:
         """Return current registry used by dispatcher."""
         return self._exception_handler
 
+    @overload
+    def add_exception_handler(
+        self,
+        exc_type: type[Exception],
+        handler: ExceptionCallback,
+    ) -> ExceptionCallback: ...
+
+    @overload
+    def add_exception_handler(
+        self,
+        exc_type: type[Exception],
+        handler: None = None,
+    ) -> Callable[[ExceptionCallback], ExceptionCallback]: ...
+
     def add_exception_handler(
         self,
         exc_type: type[Exception],
         handler: ExceptionCallback | None = None,
-    ):
+    ) -> ExceptionCallback | Callable[[ExceptionCallback], ExceptionCallback]:
         return self._exception_handler.add_exception_handler(exc_type, handler)
 
-    def run(self):
+    def run(self) -> None:
         """
         Start the server and block until it is stopped.
 
@@ -121,7 +138,7 @@ class Server:
         self._stop_event.clear()
         asyncio.run(self._listen())
 
-    def stop(self):
+    def stop(self) -> None:
         """
         Request server shutdown.
 
@@ -129,7 +146,7 @@ class Server:
         """
         self._stop_event.set()
 
-    async def _listen(self):
+    async def _listen(self) -> None:
         await self._lifespan_manager.startup(self)
 
         try:
@@ -152,14 +169,14 @@ class Server:
 
             await self._lifespan_manager.shutdown()
 
-    async def _wait_stop(self):
+    async def _wait_stop(self) -> None:
         await self._stop_event.wait()
 
     async def _handle_client(
         self,
         reader: asyncio.StreamReader,
         writer: asyncio.StreamWriter,
-    ):
+    ) -> None:
         if self._dispatcher is None:
             raise exceptions.LogicException('Dispatcher was not configured')
 
@@ -193,8 +210,8 @@ class Server:
     def _init_client(
         self,
         writer: asyncio.StreamWriter,
-        task: asyncio.Task | None,
-    ):
+        task: asyncio.Task[Any] | None,
+    ) -> None:
         if task is not None:
             self._client_tasks.add(task)
         self._client_writers.add(writer)
@@ -202,8 +219,8 @@ class Server:
     async def _close_client(
         self,
         writer: asyncio.StreamWriter,
-        task: asyncio.Task | None,
-    ):
+        task: asyncio.Task[Any] | None,
+    ) -> None:
         self._client_writers.discard(writer)
 
         if task is not None:
@@ -215,7 +232,7 @@ class Server:
         except Exception:
             pass
 
-    async def _close(self):
+    async def _close(self) -> None:
         if self._server is None:
             raise exceptions.LogicException('Server cleaned up before')
 
@@ -223,7 +240,7 @@ class Server:
         await self._server.wait_closed()
         self._server = None
 
-    async def _close_writers(self):
+    async def _close_writers(self) -> None:
         writers = list(self._client_writers)
         for writer in writers:
             writer.close()
@@ -234,7 +251,7 @@ class Server:
                 return_exceptions=True,
             )
 
-    async def _close_tasks(self):
+    async def _close_tasks(self) -> None:
         tasks = list(self._client_tasks)
         for task in tasks:
             task.cancel()

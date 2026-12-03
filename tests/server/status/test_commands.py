@@ -36,7 +36,12 @@ def dispatcher():
         ('status:operation:enable 8', 'status:operation:enable?', 8),
     ],
 )
-async def test_register_write_and_query(dispatcher, write, read, expected):
+async def test_register_write_and_query(
+    dispatcher: Dispatcher,
+    write: str,
+    read: str,
+    expected: int,
+):
     context = Context()
     assert await dispatcher._dispatch(context, write.encode()) is None
     assert (
@@ -77,9 +82,9 @@ async def test_register_write_and_query(dispatcher, write, read, expected):
     ],
 )
 async def test_invalid_arguments_raise_scpi_errors_without_mutating_register(
-    dispatcher,
-    command,
-    code,
+    dispatcher: Dispatcher,
+    command: str,
+    code: int,
 ):
     context = Context()
     context.status.event_enable = 3
@@ -92,9 +97,9 @@ async def test_invalid_arguments_raise_scpi_errors_without_mutating_register(
 @pytest.mark.parametrize('group', ['OPER', 'QUES'])
 @pytest.mark.parametrize('event_suffix', ['', ':EVEN', ':EVENt'])
 async def test_event_query_optional_node_clears_but_condition_read_does_not(
-    dispatcher,
-    group,
-    event_suffix,
+    dispatcher: Dispatcher,
+    group: str,
+    event_suffix: str,
 ):
     context = Context()
     register = (
@@ -125,7 +130,7 @@ async def test_event_query_optional_node_clears_but_condition_read_does_not(
 
 
 async def test_status_initialization_block_and_opc_query_do_not_set_esr_bit(
-    dispatcher,
+    dispatcher: Dispatcher,
 ):
     context = Context()
     response = await dispatcher._dispatch(
@@ -139,7 +144,9 @@ async def test_status_initialization_block_and_opc_query_do_not_set_esr_bit(
     )
 
 
-async def test_common_commands_do_not_change_relative_status_path(dispatcher):
+async def test_common_commands_do_not_change_relative_status_path(
+    dispatcher: Dispatcher,
+):
     context = Context()
     result = await dispatcher._dispatch(
         context,
@@ -157,7 +164,7 @@ async def test_common_commands_have_no_abbreviations_in_ast():
 
 
 async def test_opc_is_nonblocking_and_query_waits_for_every_operation(
-    dispatcher,
+    dispatcher: Dispatcher,
 ):
     context = Context()
     context.clear_status()
@@ -180,7 +187,9 @@ async def test_opc_is_nonblocking_and_query_waits_for_every_operation(
             second.__exit__(None, None, None)
 
 
-async def test_wai_blocks_subsequent_commands_without_setting_opc(dispatcher):
+async def test_wai_blocks_subsequent_commands_without_setting_opc(
+    dispatcher: Dispatcher,
+):
     context = Context()
     context.clear_status()
     with context.status.pending_operation():
@@ -194,7 +203,7 @@ async def test_wai_blocks_subsequent_commands_without_setting_opc(dispatcher):
     assert context.status.event_enable == 32
 
 
-async def test_decimal_traps_disabled(dispatcher):
+async def test_decimal_traps_disabled(dispatcher: Dispatcher):
     from decimal import InvalidOperation, localcontext
 
     with localcontext() as decimal_context:
@@ -207,7 +216,9 @@ async def test_decimal_traps_disabled(dispatcher):
     assert caught.value.error.code == -222
 
 
-async def test_cls_abandons_pending_opc_query_without_a_response(dispatcher):
+async def test_cls_abandons_pending_opc_query_without_a_response(
+    dispatcher: Dispatcher,
+):
     context = Context()
     with context.status.pending_operation():
         query = asyncio.create_task(

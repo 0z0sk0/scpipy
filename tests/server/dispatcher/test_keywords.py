@@ -8,11 +8,18 @@ from scpipy.server.routing import Router
 from scpipy.shared.errors import DefaultScpiErrors, ScpiException
 
 
+def power_query(context: Context, channel: str) -> str:
+    return channel
+
+
 @pytest.mark.parametrize('system', ['SYST', 'SYSTEM', 'sYsTeM'])
 @pytest.mark.parametrize('ready', ['READ', 'READY', 'read', 'rEaDy'])
-def test_dispatch_accepts_exact_short_and_long_forms(system, ready):
+def test_dispatch_accepts_exact_short_and_long_forms(system: str, ready: str):
+    def ready_query(context: Context) -> int:
+        return 1
+
     router = Router()
-    router.add_route('SYSTem:READy?', lambda context: 1)
+    router.add_route('SYSTem:READy?', ready_query)
     dispatcher = Dispatcher(router, '\n')
 
     response = asyncio.run(
@@ -35,11 +42,17 @@ def test_dispatch_accepts_exact_short_and_long_forms(system, ready):
         '*IDNextra?',
     ],
 )
-def test_dispatch_rejects_invalid_keyword_without_invoking_handler(command):
-    calls = []
+def test_dispatch_rejects_invalid_keyword_without_invoking_handler(
+    command: str,
+):
+    calls: list[Context] = []
+
+    def record(context: Context) -> None:
+        calls.append(context)
+
     router = Router()
-    router.add_route('SYSTem:READy?', lambda context: calls.append(context))
-    router.add_route('*IDN?', lambda context: calls.append(context))
+    router.add_route('SYSTem:READy?', record)
+    router.add_route('*IDN?', record)
     dispatcher = Dispatcher(router, '\n')
 
     with pytest.raises(ScpiException) as caught:
@@ -58,12 +71,9 @@ def test_dispatch_rejects_invalid_keyword_without_invoking_handler(command):
         'SOUR2:POW:LEV?',
     ],
 )
-def test_keyword_matching_preserves_indices_and_optional_nodes(command):
+def test_keyword_matching_preserves_indices_and_optional_nodes(command: str):
     router = Router()
-    router.add_route(
-        'SOURce<channel>:POWer[:LEVel]?',
-        lambda context, channel: channel,
-    )
+    router.add_route('SOURce<channel>:POWer[:LEVel]?', power_query)
     dispatcher = Dispatcher(router, '\n')
 
     response = asyncio.run(dispatcher._dispatch(Context(), command.encode()))
@@ -75,12 +85,9 @@ def test_keyword_matching_preserves_indices_and_optional_nodes(command):
     'command',
     ['SOURceExtra2:POW?', 'SOUR2:POWerExtra?', 'SOUR2:POW:LEVE?'],
 )
-def test_dispatch_rejects_invalid_indexed_or_optional_keyword(command):
+def test_dispatch_rejects_invalid_indexed_or_optional_keyword(command: str):
     router = Router()
-    router.add_route(
-        'SOURce<channel>:POWer[:LEVel]?',
-        lambda context, channel: channel,
-    )
+    router.add_route('SOURce<channel>:POWer[:LEVel]?', power_query)
     dispatcher = Dispatcher(router, '\n')
 
     with pytest.raises(ScpiException) as caught:
@@ -90,10 +97,16 @@ def test_dispatch_rejects_invalid_indexed_or_optional_keyword(command):
 
 
 @pytest.mark.parametrize('command', ['SYST:READOUT?', 'system:readout?'])
-def test_long_form_selects_correct_route_with_shared_short_form(command):
+def test_long_form_selects_correct_route_with_shared_short_form(command: str):
+    def ready(context: Context) -> str:
+        return 'ready'
+
+    def readout(context: Context) -> str:
+        return 'readout'
+
     router = Router()
-    router.add_route('SYSTem:READy?', lambda context: 'ready')
-    router.add_route('SYSTem:READout?', lambda context: 'readout')
+    router.add_route('SYSTem:READy?', ready)
+    router.add_route('SYSTem:READout?', readout)
     dispatcher = Dispatcher(router, '\n')
 
     response = asyncio.run(dispatcher._dispatch(Context(), command.encode()))

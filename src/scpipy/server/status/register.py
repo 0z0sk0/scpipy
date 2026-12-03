@@ -14,7 +14,11 @@ class StatusRegister:
 
     MASK = 0x7FFF
 
-    def __init__(self, *, on_change: Callable[[], None] | None = None):
+    def __init__(
+        self,
+        *,
+        on_change: Callable[[], None] | None = None,
+    ) -> None:
         self._condition = 0
         self._event = 0
         self._enable = 0
@@ -22,7 +26,7 @@ class StatusRegister:
         self._negative_transition = 0
         self._on_change = on_change
 
-    def _changed(self):
+    def _changed(self) -> None:
         if self._on_change is not None:
             self._on_change()
 
@@ -38,7 +42,7 @@ class StatusRegister:
         """
         return self._condition
 
-    def set_condition(self, value: int):
+    def set_condition(self, value: int) -> None:
         """
         Set condition register value and update event register.
 
@@ -57,7 +61,7 @@ class StatusRegister:
         )
         self._changed()
 
-    def update_condition(self, mask: int, active: bool):
+    def update_condition(self, mask: int, active: bool) -> None:
         """
         Update specific bits within condition register.
 
@@ -89,7 +93,7 @@ class StatusRegister:
         self.clear()
         return result
 
-    def clear(self):
+    def clear(self) -> None:
         """Clear event register to 0."""
         self._event = 0
         self._changed()
@@ -105,7 +109,7 @@ class StatusRegister:
         return self._enable
 
     @enable.setter
-    def enable(self, value: int):
+    def enable(self, value: int) -> None:
         """
         STATus:<group>:ENABle.
 
@@ -129,7 +133,7 @@ class StatusRegister:
         return self._positive_transition
 
     @positive_transition.setter
-    def positive_transition(self, value: int):
+    def positive_transition(self, value: int) -> None:
         """
         STATus:<group>:PTRansition.
 
@@ -157,7 +161,7 @@ class StatusRegister:
         return self._negative_transition
 
     @negative_transition.setter
-    def negative_transition(self, value: int):
+    def negative_transition(self, value: int) -> None:
         """
         STATus:<group>:NTRansition.
 
@@ -184,7 +188,7 @@ class StatusRegister:
         """
         return bool(self._event & self._enable)
 
-    def preset(self):
+    def preset(self) -> None:
         """
         Preset sub-register group to factory defaults.
 
