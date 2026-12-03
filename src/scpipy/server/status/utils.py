@@ -9,10 +9,13 @@ def _soft_clamp_value(value: int, maximum: int) -> int:
     :type value: int
     :param maximum: Maximum allowed upper bound.
     :type maximum: int
-    :return: Validated integer value.
+    :return: Validated value as a plain ``int`` (``IntFlag`` members are
+        converted, so they never leak into register state).
     :rtype: int
     :raises ValueError: If value is not an integer or is out of bounds.
     """
     if not isinstance(value, int) or not 0 <= value <= maximum:
         raise ValueError(f'Expected an integer from 0 to {maximum}')
-    return value
+    # Drop IntFlag subclasses: str() of one is its name on Python < 3.11.
+    # pyrefly: ignore[unnecessary-type-conversion]
+    return int(value)

@@ -135,7 +135,10 @@ class StatusSystem:
             value |= StatusByte.OPERATION
         if value & self._service_request_enable:
             value |= StatusByte.MASTER_SUMMARY
-        return value
+        # OR-ing IntFlag members yields an IntFlag, whose str() is the flag
+        # name on Python < 3.11; responses must carry the number.
+        # pyrefly: ignore[unnecessary-type-conversion]
+        return int(value)
 
     @property
     def service_requested(self) -> bool:
