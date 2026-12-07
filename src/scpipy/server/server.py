@@ -163,7 +163,8 @@ class Server:
         except KeyboardInterrupt:
             pass
         finally:
-            await self._close()
+            if self._server is not None:
+                await self._close()
             await self._close_writers()
             await self._close_tasks()
 
