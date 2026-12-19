@@ -171,8 +171,8 @@ async def test_unconfigured_dispatcher_raises(
 @pytest.mark.asyncio
 async def test_close_listener_and_guard(server_factory: type[Server]):
     server = server_factory('127.0.0.1', 0)
-    with pytest.raises(LogicException):
-        await server._close()
+    await server._close()
+    assert server._server is None
     listener = MagicMock()
     listener.wait_closed = AsyncMock()
     server._server = listener
@@ -249,3 +249,66 @@ async def test_tcp_lifecycle_handles_error_and_keeps_connection_alive(
     assert not server._client_tasks and not server._client_writers
     assert server._server is None
     assert server.state == {}
+
+
+@pytest.mark.asyncio
+async def test_listen_bind_failure_keeps_error_and_shuts_down_lifespan(
+    server_factory: type[Server],
+    monkeypatch: pytest.MonkeyPatch,
+):
+    events = []
+
+    @asynccontextmanager
+    async def lifespan(server: Server):
+        events.append('startup')
+        yield
+        events.append('shutdown')
+
+    bind_error = OSError('address in use')
+    monkeypatch.setattr(
+        asyncio,
+        'start_server',
+        AsyncMock(side_effect=bind_error),
+    )
+    server = server_factory('127.0.0.1', 0, lifespan=lifespan)
+
+    with pytest.raises(OSError, match='address in use') as error:
+        await server._listen()
+
+    assert error.value is bind_error
+    assert events == ['startup', 'shutdown']
+
+
+@pytest.mark.asyncio
+async def test_listen_cleanup_failure_still_shuts_down_lifespan(
+    server_factory: type[Server],
+    monkeypatch: pytest.MonkeyPatch,
+):
+    events = []
+
+    @asynccontextmanager
+    async def lifespan(server: Server):
+        events.append('startup')
+        yield
+        events.append('shutdown')
+
+    server = server_factory('127.0.0.1', 0, lifespan=lifespan)
+    listener = MagicMock()
+    listener.wait_closed = AsyncMock()
+    monkeypatch.setattr(
+        asyncio,
+        'start_server',
+        AsyncMock(return_value=listener),
+    )
+    monkeypatch.setattr(
+        server,
+        '_close_writers',
+        AsyncMock(side_effect=RuntimeError('writer cleanup failed')),
+    )
+    server.stop()
+
+    with pytest.raises(RuntimeError, match='writer cleanup failed'):
+        await server._listen()
+
+    listener.close.assert_called_once_with()
+    assert events == ['startup', 'shutdown']
