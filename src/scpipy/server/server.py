@@ -163,11 +163,12 @@ class Server:
         except KeyboardInterrupt:
             pass
         finally:
-            await self._close()
-            await self._close_writers()
-            await self._close_tasks()
-
-            await self._lifespan_manager.shutdown()
+            try:
+                await self._close()
+                await self._close_writers()
+                await self._close_tasks()
+            finally:
+                await self._lifespan_manager.shutdown()
 
     async def _wait_stop(self) -> None:
         await self._stop_event.wait()
@@ -234,7 +235,7 @@ class Server:
 
     async def _close(self) -> None:
         if self._server is None:
-            raise exceptions.LogicException('Server cleaned up before')
+            return
 
         self._server.close()
         await self._server.wait_closed()
