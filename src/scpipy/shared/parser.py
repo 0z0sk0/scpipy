@@ -48,8 +48,12 @@ class Parser:
     Converts an input SCPI program message into a list of parsed
     ``Command`` instances that can be routed and dispatched.
 
-    The parser supports full by SCPI protocol.
+    :param allow_optional_nodes: Accept optional nodes in route templates.
+        Disable this for incoming commands to validate each header node.
     """
+
+    def __init__(self, *, allow_optional_nodes: bool = True) -> None:
+        self._allow_optional_nodes = allow_optional_nodes
 
     def parse(self, line: str) -> list[Command]:
         """
@@ -97,7 +101,13 @@ class Parser:
         if common:
             nodes = [self._build_node(header, optional=False)]
         else:
-            local_nodes = self._parse_header_nodes(header)
+            if self._allow_optional_nodes:
+                local_nodes = self._parse_header_nodes(header)
+            else:
+                local_nodes = [
+                    self._build_node(token, optional=False)
+                    for token in header.split(':')
+                ]
 
             if rooted or not scope_nodes:
                 nodes = local_nodes

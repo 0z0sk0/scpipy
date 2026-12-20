@@ -36,7 +36,7 @@ class Dispatcher:
         self._terminator = terminator
         self._exception_handlers = exception_handler or ExceptionHandler()
 
-        self._parser = Parser()
+        self._parser = Parser(allow_optional_nodes=False)
 
     async def _dispatch(self, context: Context, data: bytes) -> bytes | None:
         line = data.decode()
