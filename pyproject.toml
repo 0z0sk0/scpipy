@@ -46,7 +46,7 @@ test = [
 ]
 # Keep the ruff pin in sync with .pre-commit-config.yaml
 lint = [
-    'ruff==0.17.7',
+    'ruff==0.17.8',
 ]
 dev = [
     'scpipy[test,lint]',
